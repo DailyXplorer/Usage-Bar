@@ -32,17 +32,13 @@ struct NotificationSettingsSection: View {
 
                 Spacer(minLength: 8)
 
-                Picker("Warn at", selection: $alerts.preferences.warnAtPercentLeft) {
-                    ForEach(UsageAlertPreferences.warnAtChoices, id: \.self) { percent in
-                        Text("\(percent)% left")
-                            .monospacedDigit()
-                            .tag(percent)
-                    }
+                AppBorderedMenu(
+                    title: "Warn at",
+                    options: UsageAlertPreferences.warnAtChoices,
+                    selection: $alerts.preferences.warnAtPercentLeft
+                ) { percent in
+                    "\(percent)% left"
                 }
-                .labelsHidden()
-                .controlSize(.small)
-                .font(AppTheme.font(size: 12))
-                .fixedSize()
             }
             .disabled(!alerts.preferences.warnsWhenLow)
             .opacity(alerts.preferences.warnsWhenLow ? 1 : 0.45)

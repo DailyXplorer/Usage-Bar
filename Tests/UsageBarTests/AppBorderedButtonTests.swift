@@ -54,6 +54,28 @@ final class AppBorderedButtonTests: XCTestCase {
         XCTAssertNotEqual(actual, systemTitle)
         XCTAssertNotEqual(actual, regularWeight)
     }
+
+    @MainActor
+    func testBorderedMenuMatchesBorderedButtonHeight() throws {
+        AppTheme.loadFont()
+        let buttonSize = try renderedSize(for: AppBorderedButton(title: "Check for Updates", action: {}))
+        let menuSize = try renderedSize(
+            for: AppBorderedMenu(
+                title: "Warn at",
+                options: UsageAlertPreferences.warnAtChoices,
+                selection: .constant(20)
+            ) { "\($0)% left" }
+        )
+
+        XCTAssertEqual(menuSize.height, buttonSize.height, accuracy: 0.5)
+    }
+}
+
+@MainActor
+private func renderedSize(for view: some View) throws -> CGSize {
+    let renderer = ImageRenderer(content: view)
+    renderer.scale = 2
+    return try XCTUnwrap(renderer.nsImage).size
 }
 
 @MainActor

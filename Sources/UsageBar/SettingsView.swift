@@ -62,10 +62,6 @@ struct SettingsView: View {
                     .appSecondaryLabelStyle()
                     .padding(.trailing, 3)
                 }
-            } footer: {
-                Text("Enabled popover plans refresh in the background. Choose which ones also appear in the menu bar.")
-                    .font(AppTheme.font(size: 11))
-                    .appSecondaryLabelStyle()
             }
 
             NotificationSettingsSection()
