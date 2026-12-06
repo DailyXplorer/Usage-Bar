@@ -151,7 +151,7 @@ enum UsageFetchResult {
     case codex(UsageResponse)
     case claude(ClaudeFetch)
     case cursor(CursorUsageSnapshot)
-    case antigravity(AntigravityUsageOutput)
+    case antigravity(AntigravityUsageSnapshot)
     case opencode(OpenCodeUsageResponse)
     case commandcode(CommandCodeUsageSnapshot)
 

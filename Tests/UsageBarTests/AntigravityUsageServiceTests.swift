@@ -27,8 +27,9 @@ final class AntigravityUsageServiceTests: XCTestCase {
     }
     """
 
-    func testFetchUsageUsesUsageSubcommandWhenSupported() async throws {
+    func testFetchUsageUsesUsageSubcommandAndResolvesTierViaACP() async throws {
         let calls = RecordedCommandsBox()
+        let sessionCount = CounterBox()
         let service = AntigravityUsageService(
             executableResolver: { URL(fileURLWithPath: "/opt/homebrew/bin/agy") },
             commandRunner: { _, arguments, _, _ in
@@ -38,13 +39,28 @@ final class AntigravityUsageServiceTests: XCTestCase {
                     stderr: Data(),
                     terminationStatus: 0
                 )
+            },
+            sessionRunner: { _, arguments, _, _, drive in
+                XCTAssertEqual(arguments, AntigravityUsageService.acpArguments)
+                sessionCount.increment()
+                return try await drive(Self.mockACPSession(repliesByCall: [
+                    1: [#"{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1}}"#],
+                    2: [#"{"jsonrpc":"2.0","id":2,"result":{"sessionId":"s1","_meta":{"antigravity":{"tier":{"name":"Google AI Ultra","id":"g1-ultra-lite-tier"}}}}}"#],
+                ]))
             }
         )
 
-        let output = try await service.fetchUsage()
+        let first = try await service.fetchUsage()
+        let second = try await service.fetchUsage()
 
-        XCTAssertEqual(output.status, "SUCCESS")
-        XCTAssertEqual(calls.values, [AntigravityUsageService.usageSubcommandArguments])
+        XCTAssertEqual(first.output.status, "SUCCESS")
+        XCTAssertEqual(first.plan, "Google AI Ultra")
+        XCTAssertEqual(second.plan, "Google AI Ultra")
+        XCTAssertEqual(sessionCount.value, 1)
+        XCTAssertEqual(calls.values, [
+            AntigravityUsageService.usageSubcommandArguments,
+            AntigravityUsageService.usageSubcommandArguments,
+        ])
     }
 
     func testFetchUsageFallsBackToPrintModeAndRemembersFallback() async throws {
@@ -65,7 +81,8 @@ final class AntigravityUsageServiceTests: XCTestCase {
                     stderr: Data(),
                     terminationStatus: 0
                 )
-            }
+            },
+            sessionRunner: { _, _, _, _, _ in nil }
         )
 
         _ = try await service.fetchUsage()
@@ -76,6 +93,27 @@ final class AntigravityUsageServiceTests: XCTestCase {
             AntigravityUsageService.printFallbackArguments,
             AntigravityUsageService.printFallbackArguments,
         ])
+    }
+
+    func testFetchUsageStillSucceedsWhenACPTierLookupFails() async throws {
+        let service = AntigravityUsageService(
+            executableResolver: { URL(fileURLWithPath: "/opt/homebrew/bin/agy") },
+            commandRunner: { _, _, _, _ in
+                CLIProcessOutput(
+                    stdout: Data(Self.sampleJSON.utf8),
+                    stderr: Data(),
+                    terminationStatus: 0
+                )
+            },
+            sessionRunner: { _, _, _, _, _ in
+                throw CLIProcessError.timedOut
+            }
+        )
+
+        let snapshot = try await service.fetchUsage()
+
+        XCTAssertEqual(snapshot.output.status, "SUCCESS")
+        XCTAssertNil(snapshot.plan)
     }
 
     func testFetchUsageMapsMissingCLI() async {
@@ -134,6 +172,31 @@ final class AntigravityUsageServiceTests: XCTestCase {
             XCTFail("Unexpected error: \(error)")
         }
     }
+
+    private static func mockACPSession(repliesByCall: [Int: [String]]) -> CLIJSONSession {
+        var continuationBox: AsyncStream<String>.Continuation?
+        let stream = AsyncStream<String> { continuation in
+            continuationBox = continuation
+        }
+        let calls = CounterBox()
+        let maxCall = repliesByCall.keys.max() ?? 0
+        return CLIJSONSession(
+            lines: stream,
+            sendLine: { _ in
+                let count = calls.incrementAndGet()
+                if let lines = repliesByCall[count] {
+                    for line in lines {
+                        continuationBox?.yield(line)
+                    }
+                }
+                if count >= maxCall {
+                    continuationBox?.finish()
+                }
+            },
+            closeInput: {},
+            readStderr: { "" }
+        )
+    }
 }
 
 private final class RecordedCommandsBox: @unchecked Sendable {
@@ -150,5 +213,28 @@ private final class RecordedCommandsBox: @unchecked Sendable {
         lock.lock()
         storage.append(arguments)
         lock.unlock()
+    }
+}
+
+private final class CounterBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var count = 0
+
+    var value: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return count
+    }
+
+    func increment() {
+        _ = incrementAndGet()
+    }
+
+    func incrementAndGet() -> Int {
+        lock.lock()
+        count += 1
+        let current = count
+        lock.unlock()
+        return current
     }
 }

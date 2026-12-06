@@ -489,6 +489,7 @@ final class UsageMenuSnapshotTests: XCTestCase {
                     reached: false
                 ),
             ],
+            antigravityPlan: "Google AI Ultra",
             opencodeBuckets: try openCodeBuckets(now: now),
             opencodePlan: OpenCodeLimits.planName,
             commandcodeBuckets: CommandCodeLimits.buckets(from: commandCodeSnapshot(now: now), now: now),

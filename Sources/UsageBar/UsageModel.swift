@@ -1114,9 +1114,10 @@ final class UsageModel: ObservableObject {
         cursorNotice = layout.notice
     }
 
-    private func applyAntigravity(_ usage: AntigravityUsageOutput) {
+    private func applyAntigravity(_ usage: AntigravityUsageSnapshot) {
         antigravityAvailable = true
-        antigravityBuckets = AntigravityLimits.buckets(from: usage, now: now())
+        antigravityPlan = usage.plan ?? antigravityPlan
+        antigravityBuckets = AntigravityLimits.buckets(from: usage.output, now: now())
     }
 
     private func applyOpenCode(_ usage: OpenCodeUsageResponse) {

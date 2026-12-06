@@ -1,7 +1,18 @@
 import Foundation
 
 enum PlanBadgeLabel {
-    private static let brandPrefixes = ["Command Code", "Antigravity", "OpenCode", "ChatGPT", "Claude", "Cursor", "Codex"]
+    private static let brandPrefixes = [
+        "Command Code",
+        "Antigravity",
+        "Google AI",
+        "OpenCode",
+        "ChatGPT",
+        "Claude",
+        "Cursor",
+        "Gemini",
+        "Google",
+        "Codex",
+    ]
 
     static func text(for rawPlan: String, provider: LimitBucket.Provider) -> String {
         let plan = withoutBrand(rawPlan)
