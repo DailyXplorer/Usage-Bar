@@ -506,6 +506,8 @@ final class UsageModel: ObservableObject {
         started = false
         refreshTask?.cancel()
         refreshTask = nil
+        resetRedraw?.cancel()
+        resetRedraw = nil
         cancelRequests()
     }
 

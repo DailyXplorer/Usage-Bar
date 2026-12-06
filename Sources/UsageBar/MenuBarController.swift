@@ -270,7 +270,9 @@ final class MenuBarController: NSObject {
             return false
         }
         panel.maxSize = frame.size
-        panel.setFrame(frame, display: panel.isVisible)
+        if panel.frame != frame {
+            panel.setFrame(frame, display: panel.isVisible)
+        }
         return true
     }
 
