@@ -39,6 +39,13 @@ struct CLIProcessOutput: Sendable, Equatable {
     }
 }
 
+struct CLIJSONSession: Sendable {
+    let lines: AsyncStream<String>
+    let sendLine: @Sendable (Data) throws -> Void
+    let closeInput: @Sendable () -> Void
+    let readStderr: @Sendable () -> String
+}
+
 enum CLIProcessRunner {
     static func searchDirectories(
         environment: [String: String] = ProcessInfo.processInfo.environment,
@@ -179,6 +186,117 @@ enum CLIProcessRunner {
             stderr: stderrBox.read(),
             terminationStatus: status
         )
+    }
+
+    static func runJSONSession<Result: Sendable>(
+        executableURL: URL,
+        arguments: [String],
+        environment: [String: String]? = nil,
+        workingDirectory: URL = FileManager.default.temporaryDirectory,
+        timeout: TimeInterval = 20,
+        drive: @Sendable (CLIJSONSession) async throws -> Result
+    ) async throws -> Result {
+        try Task.checkCancellation()
+        let process = Process()
+        process.executableURL = executableURL
+        process.arguments = arguments
+        process.currentDirectoryURL = workingDirectory
+        process.environment = environment ?? childEnvironment()
+
+        let stdinPipe = Pipe()
+        let stdoutPipe = Pipe()
+        let stderrPipe = Pipe()
+        process.standardInput = stdinPipe
+        process.standardOutput = stdoutPipe
+        process.standardError = stderrPipe
+
+        let state = ProcessLifecycleBox(process: process)
+
+        do {
+            try process.run()
+        } catch {
+            throw CLIProcessError.launchFailed(error.localizedDescription)
+        }
+
+        _ = fcntl(stdinPipe.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
+
+        let stderrBox = DataCollectorBox()
+        DispatchQueue.global(qos: .utility).async {
+            stderrBox.store(stderrPipe.fileHandleForReading.readDataToEndOfFile())
+        }
+
+        let lines = AsyncStream<String> { continuation in
+            DispatchQueue.global(qos: .utility).async {
+                let handle = stdoutPipe.fileHandleForReading
+                var buffer = Data()
+                let newline = UInt8(ascii: "\n")
+                while true {
+                    let chunk = handle.availableData
+                    if chunk.isEmpty { break }
+                    buffer.append(chunk)
+                    while let index = buffer.firstIndex(of: newline) {
+                        let lineData = buffer[..<index]
+                        buffer.removeSubrange(...index)
+                        let line = String(decoding: lineData, as: UTF8.self)
+                            .trimmingCharacters(in: .whitespacesAndNewlines)
+                        if !line.isEmpty {
+                            continuation.yield(line)
+                        }
+                    }
+                }
+                if !buffer.isEmpty {
+                    let tail = String(decoding: buffer, as: UTF8.self)
+                        .trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !tail.isEmpty {
+                        continuation.yield(tail)
+                    }
+                }
+                continuation.finish()
+            }
+        }
+
+        let inputHandle = stdinPipe.fileHandleForWriting
+        let session = CLIJSONSession(
+            lines: lines,
+            sendLine: { payload in
+                var framed = payload
+                framed.append(UInt8(ascii: "\n"))
+                try inputHandle.write(contentsOf: framed)
+            },
+            closeInput: {
+                try? inputHandle.close()
+            },
+            readStderr: {
+                String(decoding: stderrBox.read(), as: UTF8.self)
+            }
+        )
+
+        let timeoutTask = Task {
+            try? await Task.sleep(nanoseconds: UInt64(max(0.1, timeout) * 1_000_000_000))
+            guard !Task.isCancelled else { return }
+            state.markTimedOutAndTerminate()
+        }
+        defer {
+            timeoutTask.cancel()
+            try? inputHandle.close()
+            state.terminateIfRunning()
+        }
+
+        do {
+            return try await withTaskCancellationHandler {
+                try await drive(session)
+            } onCancel: {
+                state.terminateIfRunning()
+            }
+        } catch {
+            if Task.isCancelled {
+                throw CancellationError()
+            }
+            if state.didTimeOut {
+                throw CLIProcessError.timedOut
+            }
+            throw error
+        }
     }
 }
 

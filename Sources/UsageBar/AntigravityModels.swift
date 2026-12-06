@@ -33,11 +33,38 @@ struct AntigravityUsageOutput: Decodable, Sendable {
 
     let status: String?
     let command: Command?
+    let planTier: String?
+
+    enum CodingKeys: String, CodingKey {
+        case status, command
+        case planTier = "plan_tier"
+    }
+}
+
+struct AntigravityUsageSnapshot: Sendable {
+    let output: AntigravityUsageOutput
+    let plan: String?
 }
 
 enum AntigravityLimits {
     static let sessionWindowSeconds = 5 * 60 * 60
     static let weeklyWindowSeconds = 7 * 24 * 60 * 60
+
+    static func planName(tierName: String?, tierID: String?) -> String? {
+        if let trimmed = tierName?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty {
+            return trimmed
+        }
+        guard let rawID = tierID?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+              !rawID.isEmpty else {
+            return nil
+        }
+        if rawID.contains("ultra") { return "Ultra" }
+        if rawID.contains("enterprise") { return "Enterprise" }
+        if rawID.contains("pro") { return "Pro" }
+        if rawID.contains("plus") { return "Plus" }
+        if rawID.contains("free") { return "Free" }
+        return nil
+    }
 
     static func buckets(from output: AntigravityUsageOutput, now: Date = Date()) -> [LimitBucket] {
         guard let groups = output.command?.data?.groups else { return [] }

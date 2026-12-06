@@ -140,6 +140,16 @@ final class AntigravityLimitsTests: XCTestCase {
         XCTAssertEqual(logo?.isTemplate, true)
     }
 
+    func testPlanBadgeDropsGoogleAndAntigravityBrandPrefixes() {
+        XCTAssertEqual(PlanBadgeLabel.text(for: "Google AI Ultra", provider: .antigravity), "Ultra")
+        XCTAssertEqual(PlanBadgeLabel.text(for: "Google AI Pro", provider: .antigravity), "Pro")
+        XCTAssertEqual(PlanBadgeLabel.text(for: "Google AI Plus", provider: .antigravity), "Plus")
+        XCTAssertEqual(PlanBadgeLabel.text(for: "Gemini Enterprise", provider: .antigravity), "Enterprise")
+        XCTAssertEqual(PlanBadgeLabel.text(for: "Free", provider: .antigravity), "Free")
+        XCTAssertEqual(AntigravityLimits.planName(tierName: nil, tierID: "g1-ultra-lite-tier"), "Ultra")
+        XCTAssertEqual(AntigravityLimits.planName(tierName: nil, tierID: "g1-pro-tier"), "Pro")
+    }
+
     func testCredentialDetectorFindsAntigravitySettingsFile() throws {
         let home = FileManager.default.temporaryDirectory
             .appendingPathComponent("AntigravityDetect-\(UUID().uuidString)", isDirectory: true)
