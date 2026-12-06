@@ -1,7 +1,7 @@
 import Foundation
 
 enum PlanBadgeLabel {
-    private static let brandPrefixes = ["Command Code", "OpenCode", "ChatGPT", "Claude", "Cursor", "Codex"]
+    private static let brandPrefixes = ["Command Code", "Antigravity", "OpenCode", "ChatGPT", "Claude", "Cursor", "Codex"]
 
     static func text(for rawPlan: String, provider: LimitBucket.Provider) -> String {
         let plan = withoutBrand(rawPlan)
@@ -11,7 +11,7 @@ enum PlanBadgeLabel {
             return codexText(for: key, original: plan)
         case .claude:
             return claudeText(for: key, original: plan)
-        case .cursor:
+        case .cursor, .antigravity:
             return sharedText(for: key, original: plan)
         case .opencode:
             return opencodeText(for: key, original: plan)

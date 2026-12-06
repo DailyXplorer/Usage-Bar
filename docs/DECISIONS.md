@@ -382,3 +382,9 @@ Go limits are per model and change over time.
   7-day week, 30-day month). Unknown length means no forecast. Reached limits
   and credit or spend rows never forecast.
 - Popover only; the menu bar is unchanged. No new badges, ticks or rows.
+
+## Antigravity
+
+### D25 Antigravity Gemini limits
+
+Antigravity quotas are read through the unmodified `agy` CLI (`agy usage --json`, falling back to `agy -p /usage --output-format json` on older CLI builds) rather than reading OAuth tokens or calling private Google endpoints directly. Only the Gemini model group (`gemini-5h` and `gemini-weekly`) is kept; third-party model groups (Claude and GPT) are omitted. Untouched windows whose `reset_time` is the Unix epoch (`1970-01-01T00:00:00Z`) are treated as having no reset time. Refreshes follow the 5-minute cadence (D9), and the menu bar shows the Gemini 5-hour session remaining percentage (falling back to weekly when no session window is present).
