@@ -825,6 +825,33 @@ final class AppUpdaterTests: XCTestCase {
         process.waitUntilExit()
         XCTAssertEqual(process.terminationStatus, 0)
     }
+
+    func testGitHubReleaseServiceUsesETagAndReusesCachedReleaseOn304() async throws {
+        let url = URL(string: "https://api.github.com/repos/DailyXplorer/Usage-Bar/releases/latest")!
+        let payload = Data("""
+        {
+          "tag_name": "v2.1.0",
+          "name": "v2.1.0",
+          "body": "Release notes",
+          "html_url": "https://github.com/DailyXplorer/Usage-Bar/releases/tag/v2.1.0",
+          "assets": []
+        }
+        """.utf8)
+        ETagURLProtocol.reset(etag: #"W/"abc123""#, payload: payload)
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [ETagURLProtocol.self]
+        let service = GitHubReleaseService(
+            session: URLSession(configuration: configuration),
+            endpoint: url
+        )
+
+        let first = try await service.latestRelease()
+        let second = try await service.latestRelease()
+
+        XCTAssertEqual(first.tagName, "v2.1.0")
+        XCTAssertEqual(second, first)
+        XCTAssertEqual(ETagURLProtocol.receivedIfNoneMatch, [nil, #"W/"abc123""#])
+    }
 }
 
 private final class MockGitHub: GitHubReleasing, @unchecked Sendable {
@@ -1041,4 +1068,67 @@ private final class LockedCounter: @unchecked Sendable {
         storage = 0
         lock.unlock()
     }
+}
+
+private final class ETagURLProtocol: URLProtocol {
+    private static let lock = NSLock()
+    private static var etag: String?
+    private static var payload = Data()
+    private static var headers: [String?] = []
+
+    static var receivedIfNoneMatch: [String?] {
+        lock.lock()
+        defer { lock.unlock() }
+        return headers
+    }
+
+    static func reset(etag: String, payload: Data) {
+        lock.lock()
+        self.etag = etag
+        self.payload = payload
+        headers = []
+        lock.unlock()
+    }
+
+    override class func canInit(with request: URLRequest) -> Bool {
+        request.url != nil
+    }
+
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest {
+        request
+    }
+
+    override func startLoading() {
+        guard let url = request.url else { return }
+        Self.lock.lock()
+        let currentETag = Self.etag
+        let data = Self.payload
+        let ifNoneMatch = request.value(forHTTPHeaderField: "If-None-Match")
+        Self.headers.append(ifNoneMatch)
+        Self.lock.unlock()
+
+        if let currentETag, ifNoneMatch == currentETag {
+            let response = HTTPURLResponse(
+                url: url,
+                statusCode: 304,
+                httpVersion: nil,
+                headerFields: ["ETag": currentETag]
+            )!
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocolDidFinishLoading(self)
+            return
+        }
+
+        let response = HTTPURLResponse(
+            url: url,
+            statusCode: 200,
+            httpVersion: nil,
+            headerFields: currentETag.map { ["ETag": $0] }
+        )!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: data)
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
 }

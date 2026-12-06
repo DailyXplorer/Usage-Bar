@@ -130,6 +130,7 @@ struct GitHubReleaseService: GitHubReleasing {
     var session: URLSession = ProviderSession.shared
     var endpoint: URL = AppDistribution.latestReleaseURL
     var now: @Sendable () -> Date = { Date() }
+    private let cache = GitHubReleaseETagCache()
 
     func latestRelease() async throws -> GitHubRelease {
         var request = URLRequest(url: endpoint)
@@ -137,6 +138,10 @@ struct GitHubReleaseService: GitHubReleasing {
         request.cachePolicy = .reloadIgnoringLocalAndRemoteCacheData
         request.setValue("UsageBar", forHTTPHeaderField: "User-Agent")
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        let cached = cache.read()
+        if let etag = cached.etag {
+            request.setValue(etag, forHTTPHeaderField: "If-None-Match")
+        }
 
         let data: Data
         let response: URLResponse
@@ -149,6 +154,9 @@ struct GitHubReleaseService: GitHubReleasing {
         guard let http = response as? HTTPURLResponse else {
             throw UpdateError.unexpectedResponse
         }
+        if http.statusCode == 304, let cachedRelease = cached.release {
+            return cachedRelease
+        }
         if http.statusCode == 404 {
             throw UpdateError.noReleases
         }
@@ -160,7 +168,9 @@ struct GitHubReleaseService: GitHubReleasing {
         }
 
         do {
-            return try JSONDecoder().decode(GitHubRelease.self, from: data)
+            let release = try JSONDecoder().decode(GitHubRelease.self, from: data)
+            cache.store(etag: http.value(forHTTPHeaderField: "ETag"), release: release)
+            return release
         } catch {
             throw UpdateError.unexpectedResponse
         }
@@ -185,6 +195,27 @@ struct GitHubReleaseService: GitHubReleasing {
             return now.addingTimeInterval(60)
         }
         return nil
+    }
+}
+
+private final class GitHubReleaseETagCache: @unchecked Sendable {
+    private let lock = NSLock()
+    private var etag: String?
+    private var release: GitHubRelease?
+
+    func read() -> (etag: String?, release: GitHubRelease?) {
+        lock.lock()
+        defer { lock.unlock() }
+        return (etag, release)
+    }
+
+    func store(etag: String?, release: GitHubRelease) {
+        lock.lock()
+        if let etag, !etag.isEmpty {
+            self.etag = etag
+            self.release = release
+        }
+        lock.unlock()
     }
 }
 
