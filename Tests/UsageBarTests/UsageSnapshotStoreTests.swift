@@ -35,19 +35,20 @@ final class UsageSnapshotStoreTests: XCTestCase {
             codexPlan: "prolite",
             claudeBuckets: [bucket(resetAt: Date(timeIntervalSince1970: 1_786_402_800), resetAfterSeconds: 600)],
             claudePlan: "max",
-            cursorBuckets: [
+            antigravityBuckets: [
                 LimitBucket(
-                    provider: .cursor,
-                    kind: .cursorModels,
-                    name: "Cursor Models",
+                    provider: .antigravity,
+                    kind: .session,
+                    scope: "gemini-5h",
+                    name: WindowLabels.currentSession,
                     usedPercent: 12,
                     resetAt: Date(timeIntervalSince1970: 1_789_244_447),
                     resetAfterSeconds: 600,
-                    limitWindowSeconds: 2_678_400,
+                    limitWindowSeconds: AntigravityLimits.sessionWindowSeconds,
                     reached: false
                 )
             ],
-            cursorPlan: "pro",
+            antigravityPlan: "Pro",
             opencodeBuckets: [
                 LimitBucket(
                     provider: .opencode,
@@ -85,9 +86,9 @@ final class UsageSnapshotStoreTests: XCTestCase {
         XCTAssertEqual(loaded.claudePlan, "max")
         XCTAssertEqual(loaded.claudeBuckets.count, 1)
         XCTAssertEqual(loaded.claudeBuckets[0].remainingPercent, 99)
-        XCTAssertEqual(loaded.cursorPlan, "pro")
-        XCTAssertEqual(loaded.cursorBuckets[0].remainingPercent, 88)
-        XCTAssertNil(loaded.cursorBuckets[0].detail)
+        XCTAssertEqual(loaded.antigravityPlan, "Pro")
+        XCTAssertEqual(loaded.antigravityBuckets[0].remainingPercent, 88)
+        XCTAssertNil(loaded.antigravityBuckets[0].detail)
         XCTAssertEqual(loaded.opencodePlan, "Go")
         XCTAssertEqual(loaded.opencodeBuckets[0].remainingPercent, 96)
         XCTAssertEqual(loaded.commandcodePlan, "individual-go")
@@ -95,7 +96,7 @@ final class UsageSnapshotStoreTests: XCTestCase {
         XCTAssertEqual(loaded.fetchedAt, snapshot.fetchedAt)
     }
 
-    func testLegacySnapshotWithoutCursorStillDecodes() throws {
+    func testLegacySnapshotWithoutOptionalProvidersStillDecodes() throws {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: #function))
         defaults.removePersistentDomain(forName: #function)
 
@@ -106,8 +107,8 @@ final class UsageSnapshotStoreTests: XCTestCase {
         )
         let data = try JSONEncoder().encode(legacy)
         var object = try JSONSerialization.jsonObject(with: data) as! [String: Any]
-        object.removeValue(forKey: "cursorBuckets")
-        object.removeValue(forKey: "cursorPlan")
+        object.removeValue(forKey: "antigravityBuckets")
+        object.removeValue(forKey: "antigravityPlan")
         object.removeValue(forKey: "opencodeBuckets")
         object.removeValue(forKey: "opencodePlan")
         object.removeValue(forKey: "commandcodeBuckets")
@@ -115,8 +116,8 @@ final class UsageSnapshotStoreTests: XCTestCase {
         defaults.set(try JSONSerialization.data(withJSONObject: object), forKey: "lastUsageSnapshot")
 
         let loaded = try XCTUnwrap(UsageSnapshotStore.load(from: defaults))
-        XCTAssertTrue(loaded.cursorBuckets.isEmpty)
-        XCTAssertNil(loaded.cursorPlan)
+        XCTAssertTrue(loaded.antigravityBuckets.isEmpty)
+        XCTAssertNil(loaded.antigravityPlan)
         XCTAssertTrue(loaded.opencodeBuckets.isEmpty)
         XCTAssertNil(loaded.opencodePlan)
         XCTAssertTrue(loaded.commandcodeBuckets.isEmpty)
@@ -145,11 +146,11 @@ final class UsageSnapshotStoreTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: #function) }
         defaults.set(["codex"], forKey: ProviderPreferences.menuBarKey)
 
-        let migrated = ProviderPreferences.load(from: defaults, detected: { [.claude, .cursor] })
+        let migrated = ProviderPreferences.load(from: defaults, detected: { [.claude, .antigravity] })
 
         XCTAssertEqual(migrated.menuBar, [.codex])
-        XCTAssertEqual(migrated.popover, [.codex, .claude, .cursor])
-        XCTAssertEqual(defaults.stringArray(forKey: ProviderPreferences.popoverKey), ["codex", "claude", "cursor"])
+        XCTAssertEqual(migrated.popover, [.codex, .claude, .antigravity])
+        XCTAssertEqual(defaults.stringArray(forKey: ProviderPreferences.popoverKey), ["codex", "claude", "antigravity"])
         let reloaded = ProviderPreferences.load(from: defaults, detected: { [] })
         XCTAssertEqual(reloaded, migrated)
     }
@@ -160,10 +161,10 @@ final class UsageSnapshotStoreTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: #function) }
         UsageSnapshotStore.save(UsageSnapshot(fetchedAt: Date()), to: defaults)
 
-        let migrated = ProviderPreferences.load(from: defaults, detected: { [.claude, .cursor] })
+        let migrated = ProviderPreferences.load(from: defaults, detected: { [.claude, .antigravity] })
 
         XCTAssertEqual(migrated.menuBar, [.codex, .claude])
-        XCTAssertEqual(migrated.popover, [.codex, .claude, .cursor])
+        XCTAssertEqual(migrated.popover, [.codex, .claude, .antigravity])
         XCTAssertEqual(ProviderPreferences.load(from: defaults, detected: { [] }), migrated)
     }
 
@@ -328,10 +329,6 @@ final class UsageSnapshotStoreTests: XCTestCase {
         }
         let snapshot = UsageSnapshot(
             claudeBuckets: [saved(.claude, .spendLimit, "Usage credits", scope: "extra_usage")],
-            cursorBuckets: [
-                saved(.cursor, .weekly, "Weekly usage"),
-                saved(.cursor, .spendLimit, "Additional usage"),
-            ],
             commandcodeBuckets: [
                 saved(.commandcode, .spendLimit, "Org-wide spend limit"),
                 saved(.commandcode, .spendLimit, "Model X spend limit"),
@@ -342,7 +339,6 @@ final class UsageSnapshotStoreTests: XCTestCase {
         let refreshed = snapshot.refreshed(now: Date(timeIntervalSince1970: 1_786_400_000))
 
         XCTAssertEqual(refreshed.claudeBuckets.map(\.name), ["Usage Credits"])
-        XCTAssertEqual(refreshed.cursorBuckets.map(\.name), ["Weekly Usage", "Additional Usage"])
         XCTAssertEqual(refreshed.commandcodeBuckets.map(\.name), ["Org-Wide Spend Limit", "Model X Spend Limit"])
     }
 

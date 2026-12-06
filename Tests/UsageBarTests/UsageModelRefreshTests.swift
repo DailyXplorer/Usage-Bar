@@ -570,7 +570,7 @@ final class UsageModelRefreshTests: XCTestCase {
     }
 
     @MainActor
-    func testWhilePausedTheQuotaCheckFollowsTheSetting() async throws {
+    func testWhilePausedChecksClaudeCodeAndProfile() async throws {
         let fixture = TestDefaultsFixture(providers: [.claude])
         defer { fixture.clear() }
         let contexts = ContextLog()
@@ -596,46 +596,6 @@ final class UsageModelRefreshTests: XCTestCase {
         XCTAssertTrue(paused)
         XCTAssertTrue(fallbackRan)
         XCTAssertEqual(first.map(\.0), [.claude, .claudeWhilePaused])
-        XCTAssertEqual(first.last?.1.claudeQuotaCheck, false)
-        XCTAssertFalse(model.claudeQuotaCheckEnabled)
-    }
-
-    @MainActor
-    func testQuotaCheckResultUpdatesTheSessionAndKeepsModelRows() async throws {
-        let fixture = TestDefaultsFixture(providers: [.claude])
-        defer { fixture.clear() }
-        let full = try ClaudeFixtures.decode(ClaudeFixtures.withSession)
-        let probe = try XCTUnwrap(ClaudeUnifiedHeaders.response(from: [
-            "anthropic-ratelimit-unified-5h-utilization": "0.5",
-            "anthropic-ratelimit-unified-5h-reset": "1788010000",
-        ], scopedModelName: nil))
-        let responses = ResultQueue([
-            .success(.claude(ClaudeFetch(usage: full, source: .usageEndpoint, dataDate: fixedNow()))),
-            .failure(ClaudeUsageError.throttled(retryAfter: nil)),
-        ])
-        let clock = TestClock(fixedNow())
-        let model = UsageModel(
-            defaults: fixture.defaults,
-            fetcher: UsageFetcher { endpoint in
-                if endpoint == .claudeWhilePaused {
-                    return .claude(ClaudeFetch(usage: probe, source: .quotaCheck, dataDate: fixedNow()))
-                }
-                return try await responses.next()
-            },
-            now: { clock.date },
-            automaticallySchedules: false
-        )
-
-        model.refreshNow(force: true)
-        _ = await waitUntil { !model.claudeBuckets.isEmpty && !model.isLoading }
-        clock.advance(by: 61)
-        model.refreshNow(force: true)
-        _ = await waitUntil { model.claudePausedUntil(at: clock.date) != nil && !model.isLoading }
-        model.refreshNow()
-        let probed = await waitUntil { model.claudeBuckets.first?.usedPercent == 50 }
-
-        XCTAssertTrue(probed)
-        XCTAssertEqual(model.claudeBuckets.map(\.kind), [.session, .weeklyAll, .weeklyScoped])
     }
 
     @MainActor
@@ -675,11 +635,11 @@ final class UsageModelRefreshTests: XCTestCase {
     }
 
     @MainActor
-    func testFailedQuotaChecksWaitFifteenMinutesFromTheLastTry() async throws {
+    func testFailedPausedChecksWaitFifteenMinutesFromTheLastTry() async throws {
         let fixture = TestDefaultsFixture(providers: [.claude])
         defer { fixture.clear() }
         let calls = EndpointCallLog()
-        let quotaChecks = ResultQueue([
+        let pausedChecks = ResultQueue([
             .failure(ClaudeUsageError.network),
             .failure(ClaudeUsageError.throttled(retryAfter: nil)),
         ])
@@ -691,12 +651,11 @@ final class UsageModelRefreshTests: XCTestCase {
                 if endpoint == .claude {
                     throw ClaudeUsageError.throttled(retryAfter: fixedNow().addingTimeInterval(3600))
                 }
-                return try await quotaChecks.next()
+                return try await pausedChecks.next()
             },
             now: { clock.date },
             automaticallySchedules: false
         )
-        model.claudeQuotaCheckEnabled = true
 
         model.refreshNow(force: true)
         _ = await waitUntil { model.claudePausedUntil(at: clock.date) != nil && !model.isLoading }
@@ -708,8 +667,8 @@ final class UsageModelRefreshTests: XCTestCase {
             model.refreshNow(force: true)
             await Task.yield()
             _ = await waitUntil { !model.isLoading }
-            let quotaCheckCalls = await calls.count(for: .claudeWhilePaused)
-            XCTAssertEqual(quotaCheckCalls, expected, "at +\(Int(offset))s")
+            let pausedCheckCalls = await calls.count(for: .claudeWhilePaused)
+            XCTAssertEqual(pausedCheckCalls, expected, "at +\(Int(offset))s")
         }
     }
 
@@ -925,16 +884,6 @@ private func testClaudeResult(resetsAt: Date? = nil) throws -> UsageFetchResult 
         """.utf8)
     )
     return .claude(ClaudeFetch(usage: response, source: .usageEndpoint, dataDate: fixedNow(), plan: "max"))
-}
-
-private func testCursorResult() throws -> UsageFetchResult {
-    let response = try JSONDecoder().decode(
-        CursorUsageResponse.self,
-        from: Data("""
-        {"planUsage":{"autoPercentUsed":12,"apiPercentUsed":3},"enabled":true}
-        """.utf8)
-    )
-    return .cursor(CursorUsageSnapshot(period: response, sand: nil, planInfo: nil, membershipType: "pro"))
 }
 
 private actor SleepGate {

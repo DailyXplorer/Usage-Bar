@@ -302,23 +302,6 @@ enum ClaudeLimits {
         }
     }
 
-    static func merged(
-        fresh: [LimitBucket],
-        previous: [LimitBucket],
-        now: Date,
-        previousFetchedAt: Date?
-    ) -> [LimitBucket] {
-        let freshIDs = Set(fresh.map(\.id))
-        let kept = previous.filter { !freshIDs.contains($0.id) }.map { bucket -> LimitBucket in
-            var copy = bucket.resetApplied(at: now, since: previousFetchedAt)
-            copy.isActive = false
-            return copy
-        }
-        return (fresh + kept).enumerated()
-            .sorted { ($0.element.kind.claudeRank, $0.offset) < ($1.element.kind.claudeRank, $1.offset) }
-            .map(\.element)
-    }
-
     static func weeklyLabel(_ subject: String) -> String {
         "Current Week (\(subject))"
     }
@@ -422,42 +405,6 @@ enum ClaudeLimits {
     private static func secondsUntil(_ date: Date?, from now: Date) -> Int? {
         guard let date else { return nil }
         return Int(max(0, min(Double(Int32.max), date.timeIntervalSince(now).rounded())))
-    }
-}
-
-enum ClaudeUnifiedHeaders {
-    private static let prefix = "anthropic-ratelimit-unified-"
-
-    static func response(
-        from headers: [AnyHashable: Any],
-        scopedModelName: String?
-    ) -> ClaudeUsageResponse? {
-        var values: [String: String] = [:]
-        for (key, value) in headers {
-            guard let key = (key as? String)?.lowercased(), key.hasPrefix(prefix) else { continue }
-            values[String(key.dropFirst(prefix.count))] = "\(value)".trimmingCharacters(in: .whitespaces)
-        }
-        let claim = values["representative-claim"]
-        let windows: [(abbreviation: String, claim: String, kind: String, model: String?)] = [
-            ("5h", "five_hour", ClaudeLimits.sessionKind, nil),
-            ("7d", "seven_day", ClaudeLimits.weeklyAllKind, nil),
-            ("7d_oi", "seven_day_overage_included", ClaudeLimits.weeklyScopedKind, scopedModelName),
-        ]
-        let limits = windows.compactMap { abbreviation, claimName, kind, model -> ClaudeLimitEntry? in
-            guard let raw = values["\(abbreviation)-utilization"], let fraction = Double(raw), fraction.isFinite else {
-                return nil
-            }
-            let reset = values["\(abbreviation)-reset"].flatMap(Double.init).flatMap(FlexibleDate.fromEpoch)
-            return ClaudeLimitEntry(
-                kind: kind,
-                percent: fraction * 100,
-                resetsAt: reset,
-                modelName: model,
-                isActive: claim == claimName
-            )
-        }
-        guard !limits.isEmpty else { return nil }
-        return ClaudeUsageResponse(limits: limits)
     }
 }
 

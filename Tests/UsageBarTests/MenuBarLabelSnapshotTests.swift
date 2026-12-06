@@ -150,9 +150,9 @@ final class MenuBarLabelSnapshotTests: XCTestCase {
 
     func testMenuBarSegmentIdentityIncludesProvider() {
         let codex = MenuBarSegment(provider: .codex, logo: nil, value: "50%")
-        let cursor = MenuBarSegment(provider: .cursor, logo: nil, value: "50%")
+        let antigravity = MenuBarSegment(provider: .antigravity, logo: nil, value: "50%")
 
-        XCTAssertNotEqual(codex.identity, cursor.identity)
+        XCTAssertNotEqual(codex.identity, antigravity.identity)
     }
 
     @MainActor
@@ -178,25 +178,25 @@ final class MenuBarLabelSnapshotTests: XCTestCase {
             lastUpdated: Date(),
             claudeBuckets: [claudeSessionBucket],
             claudePlan: "max",
-            cursorBuckets: [
+            antigravityBuckets: [
                 LimitBucket(
-                    provider: .cursor,
-                    kind: .cursorModels,
-                    name: "Cursor Models",
+                    provider: .antigravity,
+                    kind: .session,
+                    name: WindowLabels.currentSession,
                     usedPercent: 10,
                     resetAt: nil,
                     resetAfterSeconds: nil,
-                    limitWindowSeconds: 2_678_400,
+                    limitWindowSeconds: AntigravityLimits.sessionWindowSeconds,
                     reached: false
                 )
             ],
-            cursorPlan: "pro",
-            menuBarProviders: [.codex, .cursor],
+            antigravityPlan: "Pro",
+            menuBarProviders: [.codex, .antigravity],
             defaults: defaults
         )
 
         XCTAssertEqual(model.menuBarSegments.map(\.value), ["99%", "90%"])
-        XCTAssertEqual(model.menuBarAccessibilityLabel, "Codex limits, 99 percent left. Cursor models, 90 percent left")
+        XCTAssertEqual(model.menuBarAccessibilityLabel, "Codex limits, 99 percent left. Antigravity Gemini, 90 percent left")
 
         model.setVisibleInMenuBar(.claude, visible: true)
         model.setVisibleInMenuBar(.codex, visible: false)

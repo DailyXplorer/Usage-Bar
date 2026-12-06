@@ -8,7 +8,6 @@ enum PlanBadgeLabel {
         "OpenCode",
         "ChatGPT",
         "Claude",
-        "Cursor",
         "Gemini",
         "Google",
         "Codex",
@@ -22,7 +21,7 @@ enum PlanBadgeLabel {
             return codexText(for: key, original: plan)
         case .claude:
             return claudeText(for: key, original: plan)
-        case .cursor, .antigravity:
+        case .antigravity:
             return sharedText(for: key, original: plan)
         case .opencode:
             return opencodeText(for: key, original: plan)

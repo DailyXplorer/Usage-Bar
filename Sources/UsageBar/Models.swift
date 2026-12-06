@@ -314,7 +314,7 @@ struct LimitBucket: Identifiable, Codable {
     }
 
     enum Provider: String, Codable, CaseIterable, Identifiable {
-        case codex, claude, cursor, antigravity, opencode, commandcode
+        case codex, claude, antigravity, opencode, commandcode
 
         var id: String { rawValue }
 
@@ -322,7 +322,6 @@ struct LimitBucket: Identifiable, Codable {
             switch self {
             case .codex: return "Codex"
             case .claude: return "Claude"
-            case .cursor: return "Cursor"
             case .antigravity: return "Antigravity"
             case .opencode: return "OpenCode"
             case .commandcode: return "Command Code"
@@ -333,7 +332,6 @@ struct LimitBucket: Identifiable, Codable {
     enum Kind: String, Codable {
         case primary, secondary
         case session, weeklyAll, weeklyScoped
-        case cursorModels, otherModels, grokBot
         case rolling, weekly, monthly
         case additional, spendLimit, credit, balance
         case other

@@ -11,7 +11,7 @@ update to.
 ## What this repo is
 
 SwiftUI macOS 14+ **menu bar app** with an AppKit status item and no Dock icon.
-It shows Codex, Claude Code, Cursor, OpenCode Go, and Command Code usage limits.
+It shows Codex, Claude Code, Antigravity, OpenCode Go, and Command Code usage limits.
 The installed app is always `/Applications/UsageBar.app`. In-app updates
 download `UsageBar.app.zip` and `UsageBar.app.zip.sha256` from GitHub Releases.
 
@@ -147,10 +147,9 @@ broken. If you must, generate both files together and keep the exact
 | `Sources/UsageBar/ProviderSession.swift` | Ephemeral, cache-free `URLSession` for provider requests |
 | `Sources/UsageBar/ProviderLog.swift` | `os.Logger` line for every non-2xx provider response; public fields only, strict patterns |
 | `Sources/UsageBar/CredentialFingerprint.swift` | Short SHA-256 of a key or token; the only form of a credential Usage Bar stores |
-| `Sources/UsageBar/ClaudeUsageService.swift` | Claude sources: Claude Code's saved copy, usage endpoint, profile, quota check |
+| `Sources/UsageBar/ClaudeUsageService.swift` | Claude sources: Claude Code's saved copy, usage endpoint, profile |
 | `Sources/UsageBar/ClaudeCredentialStore.swift` | Claude sign-in read, renewal and write-back |
-| `Sources/UsageBar/Subprocess.swift` | Time-limited subprocess runner (`/usr/bin/security`) |
-| `Sources/UsageBar/CursorCredentials.swift` | Cursor sign-in sources: editor store, Safe Storage decryption, Settings token |
+| `Sources/UsageBar/Subprocess.swift` | Time-limited subprocess runner (`/usr/bin/security`, `agy`) |
 | `Sources/UsageBar/ProviderIO.swift` | Off-main blocking reads with a deadline; read-only SQLite |
 | `Sources/UsageBar/UsageAlerts.swift` | Pure D20 notification rule, preferences and per-period ledger |
 | `Sources/UsageBar/UsageAlertCenter.swift` | Notification permission, delivery (`UsageNotifying`) and click to open the popover |
@@ -171,7 +170,7 @@ Every provider request goes through `ProviderSession.shared` (no URL cache, no
 cookies). A new provider request must use it too. Refresh cadence lives in `UsageEndpoint.policy`; read
 [docs/DECISIONS.md](docs/DECISIONS.md) (D3, D4, D9, D10, D22, D24) before changing it.
 Usage Bar renews only the Claude token, through `ClaudeCredentialStore`; it
-never renews Codex, Cursor or other tokens. A new provider request must also
+never renews Codex or other tokens. A new provider request must also
 log its non-2xx answers through `ProviderLog.rejected`; never log a token, key,
 id, email, body or usage value.
 

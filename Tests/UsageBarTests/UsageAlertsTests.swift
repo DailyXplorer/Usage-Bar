@@ -69,8 +69,8 @@ final class UsageAlertsTests: XCTestCase {
 
     func testABillingCycleOfAnotherLengthIsStillTheSameWindow() {
         let day = 86_400
-        func cursorModels(used: Int, cycleDays: Int, resetAt: Date) -> LimitBucket {
-            LimitBucket(provider: .cursor, kind: .cursorModels, name: "Cursor Models", usedPercent: used, resetAt: resetAt,
+        func monthly(used: Int, cycleDays: Int, resetAt: Date) -> LimitBucket {
+            LimitBucket(provider: .opencode, kind: .monthly, name: "Monthly Limit", usedPercent: used, resetAt: resetAt,
                         resetAfterSeconds: Int(resetAt.timeIntervalSince(now)), limitWindowSeconds: cycleDays * day,
                         reached: false)
         }
@@ -78,21 +78,23 @@ final class UsageAlertsTests: XCTestCase {
         let februaryEnd = januaryEnd.addingTimeInterval(TimeInterval(28 * day))
         let marchEnd = februaryEnd.addingTimeInterval(TimeInterval(31 * day))
 
-        let january = evaluate([cursorModels(used: 85, cycleDays: 31, resetAt: januaryEnd)], ledger: UsageAlertLedger())
+        let january = evaluate([monthly(used: 85, cycleDays: 31, resetAt: januaryEnd)], provider: .opencode, ledger: UsageAlertLedger())
         let february = evaluate(
-            [cursorModels(used: 90, cycleDays: 28, resetAt: februaryEnd)],
+            [monthly(used: 90, cycleDays: 28, resetAt: februaryEnd)],
+            provider: .opencode,
             ledger: january.ledger,
             at: januaryEnd.addingTimeInterval(60)
         )
         let march = evaluate(
-            [cursorModels(used: 4, cycleDays: 31, resetAt: marchEnd)],
+            [monthly(used: 4, cycleDays: 31, resetAt: marchEnd)],
+            provider: .opencode,
             ledger: february.ledger,
             at: februaryEnd.addingTimeInterval(60)
         )
 
-        XCTAssertEqual(january.alerts.map(\.title), ["Cursor Cursor Models monthly limit: 15% left"])
+        XCTAssertEqual(january.alerts.map(\.title), ["OpenCode monthly limit: 15% left"])
         XCTAssertEqual(february.alerts.map(\.kind), [.reset, .low])
-        XCTAssertEqual(february.alerts.first?.title, "Cursor Cursor Models monthly limit has reset")
+        XCTAssertEqual(february.alerts.first?.title, "OpenCode monthly limit has reset")
         XCTAssertEqual(march.alerts.map(\.kind), [.reset])
         XCTAssertTrue(march.ledger.records.isEmpty)
     }
@@ -205,26 +207,6 @@ final class UsageAlertsTests: XCTestCase {
         XCTAssertEqual(evaluate(rows, provider: .claude, ledger: UsageAlertLedger()).alerts, [])
     }
 
-    func testCursorAndCommandCodeSpendRowsAreSpendLimitsNotWindows() throws {
-        let cursor = try JSONDecoder().decode(
-            CursorUsageResponse.self,
-            from: Data("""
-            {"billingCycleStart":"2026-11-01T00:00:00.000Z","billingCycleEnd":"2026-12-01T00:00:00.000Z",
-             "spendLimitUsage":{"individualLimit":2000,"individualUsed":1990},"enabled":true}
-            """.utf8)
-        )
-        let sand = try JSONDecoder().decode(
-            CursorSandUsageStatus.self,
-            from: Data(#"{"isUnified":true,"usagePercent":40,"nextResetTimestampUtc":"2026-11-08T00:00:00Z"}"#.utf8)
-        )
-        let rows = CursorLimits.layout(
-            for: CursorUsageSnapshot(period: cursor, sand: sand, planInfo: nil, membershipType: "pro"),
-            now: Date(timeIntervalSince1970: 1_793_570_400)
-        ).buckets
-
-        XCTAssertEqual(rows.filter { !$0.isTimeWindow }.map(\.name), [CursorLimits.additionalUsageDisplayName])
-    }
-
     func testEveryProviderFamilyNamesItsWindow() {
         let resetAt = now.addingTimeInterval(3_600)
         let rows: [(LimitBucket, String)] = [
@@ -238,12 +220,12 @@ final class UsageAlertsTests: XCTestCase {
             (LimitBucket(provider: .claude, kind: .weeklyScoped, scope: "model:Fable", name: "Current Week (Fable)",
                          usedPercent: 90, resetAt: resetAt, resetAfterSeconds: 3_600, limitWindowSeconds: week, reached: false),
              "Claude Fable weekly limit: 10% left"),
-            (LimitBucket(provider: .cursor, kind: .weekly, name: "Weekly Usage", usedPercent: 90, resetAt: resetAt,
+            (LimitBucket(provider: .antigravity, kind: .session, name: "Current Session", usedPercent: 90, resetAt: resetAt,
+                         resetAfterSeconds: 3_600, limitWindowSeconds: 18_000, reached: false),
+             "Antigravity 5-hour limit: 10% left"),
+            (LimitBucket(provider: .antigravity, kind: .weekly, name: "Weekly Limit", usedPercent: 90, resetAt: resetAt,
                          resetAfterSeconds: 3_600, limitWindowSeconds: week, reached: false),
-             "Cursor weekly limit: 10% left"),
-            (LimitBucket(provider: .cursor, kind: .grokBot, name: "Grok Bot", usedPercent: 90, resetAt: resetAt,
-                         resetAfterSeconds: 3_600, limitWindowSeconds: week, reached: false),
-             "Cursor Grok Bot weekly limit: 10% left"),
+             "Antigravity weekly limit: 10% left"),
             (LimitBucket(provider: .opencode, kind: .monthly, name: "Monthly Limit", usedPercent: 90, resetAt: resetAt,
                          resetAfterSeconds: 3_600, limitWindowSeconds: 30 * 86_400, reached: false),
              "OpenCode monthly limit: 10% left"),
@@ -417,11 +399,10 @@ final class UsageAlertsTests: XCTestCase {
         let notifier = FakeNotifier(permission: .granted)
         let calls = CallCounter()
         let defaults = makeDefaults()
-        defaults.set(true, forKey: UsageModel.claudeQuotaCheckKey)
         let model = makeModel(providers: [.claude], defaults: defaults, notifier: notifier) { endpoint in
             if endpoint == .claudeWhilePaused {
                 await calls.increment()
-                return claudeResult(used: 99, dataDate: self.now, source: .quotaCheck)
+                return claudeResult(used: 99, dataDate: self.now, source: .claudeCode)
             }
             throw ClaudeUsageError.throttled(retryAfter: nil)
         }
@@ -431,11 +412,11 @@ final class UsageAlertsTests: XCTestCase {
         model.refreshNow(force: true)
         let checked = await waitUntil { model.claudeAvailable && !model.isLoading }
         await settle()
-        let quotaChecks = await calls.value
+        let pausedChecks = await calls.value
 
         XCTAssertTrue(paused)
         XCTAssertTrue(checked)
-        XCTAssertEqual(quotaChecks, 1)
+        XCTAssertEqual(pausedChecks, 1)
         XCTAssertEqual(model.claudeBuckets.first?.usedPercent, 99)
         XCTAssertEqual(notifier.posted, [])
     }

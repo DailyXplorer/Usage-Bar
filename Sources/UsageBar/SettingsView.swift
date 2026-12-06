@@ -44,25 +44,6 @@ struct SettingsView: View {
                 Text("The popover shows and refreshes each plan turned on for it. The menu bar shows the plans you pick there.")
             }
 
-            Section {
-                Toggle(isOn: $model.claudeQuotaCheckEnabled) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Use a tiny Claude request when Anthropic pauses usage updates")
-                            .font(AppTheme.font(size: 13, weight: .medium))
-                            .fixedSize(horizontal: false, vertical: true)
-                        Text("Sends a one-token request at most every 15 minutes. It counts toward your Claude plan.")
-                            .font(AppTheme.font(size: 11))
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                .toggleStyle(.switch)
-            } header: {
-                SettingsSectionHeader(title: "Claude")
-            }
-
-            CursorSessionTokenSection()
-
             NotificationSettingsSection()
 
             Section {

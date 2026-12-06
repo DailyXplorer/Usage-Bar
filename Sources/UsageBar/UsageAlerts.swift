@@ -175,8 +175,6 @@ enum UsageAlerts {
                 return String(bucket.name.dropLast(suffix.count + 1))
             }
             return bucket.name
-        case .cursorModels, .otherModels, .grokBot:
-            return bucket.name
         default:
             return nil
         }

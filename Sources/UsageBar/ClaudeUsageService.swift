@@ -63,7 +63,7 @@ enum ClaudeUsageError: LocalizedError {
 
 struct ClaudeFetch {
     enum Source: String {
-        case usageEndpoint, claudeCode, quotaCheck
+        case usageEndpoint, claudeCode
     }
 
     var usage: ClaudeUsageResponse?
@@ -148,8 +148,6 @@ enum ClaudeRequests {
     static let claudeCodeVersion = "2.1.316"
     static let usageURL = URL(string: "https://api.anthropic.com/api/oauth/usage")!
     static let profileURL = URL(string: "https://api.anthropic.com/api/oauth/profile")!
-    static let messagesURL = URL(string: "https://api.anthropic.com/v1/messages")!
-    static let quotaCheckModel = "claude-haiku-4-5-20251001"
 
     static func usage(accessToken: String) -> URLRequest {
         var request = URLRequest(url: usageURL)
@@ -171,25 +169,6 @@ enum ClaudeRequests {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
         request.setValue("claude-code/\(claudeCodeVersion)", forHTTPHeaderField: "User-Agent")
-        return request
-    }
-
-    static func quotaCheck(accessToken: String) -> URLRequest {
-        var request = URLRequest(url: messagesURL)
-        request.httpMethod = "POST"
-        request.timeoutInterval = 20
-        request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
-        request.setValue("oauth-2025-04-20", forHTTPHeaderField: "anthropic-beta")
-        request.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
-        request.setValue("cli", forHTTPHeaderField: "x-app")
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("claude-cli/\(claudeCodeVersion) (external, cli)", forHTTPHeaderField: "User-Agent")
-        request.httpBody = try? JSONSerialization.data(withJSONObject: [
-            "model": quotaCheckModel,
-            "max_tokens": 1,
-            "messages": [["role": "user", "content": "quota"]],
-        ] as [String: Any])
         return request
     }
 }
@@ -267,7 +246,7 @@ actor ClaudeUsageService {
         )
     }
 
-    func fetchWhilePaused(ownDataDate: Date?, quotaCheck: Bool, scopedModelName: String?) async throws -> ClaudeFetch {
+    func fetchWhilePaused(ownDataDate: Date?) async throws -> ClaudeFetch {
         let local = ClaudeCodeState.read(from: claudeCodeFile)
         if let cached = local.usableCache(now: now(), newerThan: ownDataDate) {
             return ClaudeFetch(
@@ -278,30 +257,13 @@ actor ClaudeUsageService {
                 accountKey: local.accountKey
             )
         }
-        guard quotaCheck else {
-            let identity = await pausedIdentity(local: local)
-            return ClaudeFetch(
-                usage: nil,
-                source: .claudeCode,
-                dataDate: now(),
-                plan: identity.plan,
-                accountKey: identity.accountKey
-            )
-        }
-        let (data, http, credentials) = try await send(ClaudeRequests.quotaCheck, endpoint: "quota-check")
-        let accountKey = local.accountKey ?? Self.accountKey(for: credentials)
-        guard let usage = ClaudeUnifiedHeaders.response(from: http.allHeaderFields, scopedModelName: scopedModelName) else {
-            if http.statusCode == 200 {
-                return ClaudeFetch(usage: nil, source: .quotaCheck, dataDate: now(), accountKey: accountKey)
-            }
-            throw error(for: http, data: data)
-        }
+        let identity = await pausedIdentity(local: local)
         return ClaudeFetch(
-            usage: usage,
-            source: .quotaCheck,
+            usage: nil,
+            source: .claudeCode,
             dataDate: now(),
-            plan: await plan(for: credentials, accountKey: accountKey),
-            accountKey: accountKey
+            plan: identity.plan,
+            accountKey: identity.accountKey
         )
     }
 
