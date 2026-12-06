@@ -2,9 +2,11 @@ import AppKit
 import SwiftUI
 
 enum AppTheme {
-    private static let baseFontName = "DMSans-9ptRegular"
-    private static let opticalSizeAxisIdentifier = 1_869_640_570
+    private static let headingBaseFontName = "LibreFranklin-Thin"
+    private static let bodyBaseFontName = "HubotSans-CondensedExtraLight"
+    private static let widthAxisIdentifier = 2_003_072_104
     private static let weightAxisIdentifier = 2_003_265_652
+    private static let normalWidthValue: CGFloat = 100
 
     static var resourceBundle: Bundle {
         if let bundledURL = Bundle.main.url(
@@ -18,10 +20,12 @@ enum AppTheme {
 
     static func loadFont() {
         let bundle = resourceBundle
-        guard let url = bundle.url(forResource: "DMSans", withExtension: "ttf") else {
-            return
+        for resource in ["LibreFranklin", "HubotSans"] {
+            guard let url = bundle.url(forResource: resource, withExtension: "ttf") else {
+                continue
+            }
+            CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
         }
-        CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
     }
 
     static let codexLogo: NSImage? = logo(named: "codex")
@@ -58,10 +62,27 @@ enum AppTheme {
     }
 
     static func nsFont(size: CGFloat, weight: Font.Weight = .regular) -> NSFont? {
-        guard let base = NSFont(name: baseFontName, size: size) else { return nil }
+        guard let base = NSFont(name: bodyBaseFontName, size: size) else { return nil }
         let descriptor = base.fontDescriptor.addingAttributes([
             NSFontDescriptor.AttributeName(kCTFontVariationAttribute as String): [
-                opticalSizeAxisIdentifier: min(max(size, 9), 40),
+                widthAxisIdentifier: normalWidthValue,
+                weightAxisIdentifier: weightAxisValue(for: weight)
+            ]
+        ])
+        return NSFont(descriptor: descriptor, size: size) ?? base
+    }
+
+    static func headingFont(size: CGFloat, weight: Font.Weight = .semibold) -> Font {
+        guard let nsFont = headingNSFont(size: size, weight: weight) else {
+            return Font.system(size: size, weight: weight)
+        }
+        return Font(nsFont)
+    }
+
+    static func headingNSFont(size: CGFloat, weight: Font.Weight = .semibold) -> NSFont? {
+        guard let base = NSFont(name: headingBaseFontName, size: size) else { return nil }
+        let descriptor = base.fontDescriptor.addingAttributes([
+            NSFontDescriptor.AttributeName(kCTFontVariationAttribute as String): [
                 weightAxisIdentifier: weightAxisValue(for: weight)
             ]
         ])

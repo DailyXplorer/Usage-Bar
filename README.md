@@ -289,9 +289,9 @@ open. Missing reset times are omitted until a response supplies a reliable date.
 ## Design
 
 - English interface.
-- **DM Sans** typeface from Google Fonts (variable, bundled in the app),
-  including for the menu bar label. `AppTheme.nsFont` applies optical sizing
-  through the `opsz` axis (clamped to the supported 9–40 range) and weights
+- **Libre Franklin** (variable, bundled) for titles and section headings, and
+  **Hubot Sans** (variable, bundled, normal width `wdth=100`) for body text,
+  controls, numbers, and the menu bar label. Both fonts vary weight cleanly
   through the `wght` axis.
 - Provider logomarks (ChatGPT logo for Codex, Claude spark, Antigravity mark,
   OpenCode **O**, Command Code command symbol) are bundled as SVG and rendered
@@ -359,13 +359,14 @@ The code in this project is licensed under the **MIT** license — see
 
 Bundled third-party assets keep their own:
 
-- **DM Sans** (`Sources/UsageBar/Resources/Fonts/DMSans.ttf`) — © 2014 The DM
-  Sans Project Authors, under the
-  [SIL Open Font License 1.1](https://openfontlicense.org). The license ships
-  alongside the font
-  ([`Fonts/OFL.txt`](Sources/UsageBar/Resources/Fonts/OFL.txt)), as the OFL
-  requires: if you redistribute the app or the repo, keep that file next to the
-  `.ttf`.
+- **Libre Franklin** (`Sources/UsageBar/Resources/Fonts/LibreFranklin.ttf`) and
+  **Hubot Sans** (`Sources/UsageBar/Resources/Fonts/HubotSans.ttf`) — under the
+  [SIL Open Font License 1.1](https://openfontlicense.org). Both licenses ship
+  alongside the fonts
+  ([`LibreFranklin-OFL.txt`](Sources/UsageBar/Resources/Fonts/LibreFranklin-OFL.txt),
+  [`HubotSans-OFL.txt`](Sources/UsageBar/Resources/Fonts/HubotSans-OFL.txt)), as
+  the OFL requires: if you redistribute the app or the repo, keep those files
+  next to the `.ttf` files.
 - **Hugeicons** (`Support/AppIcon.svg`) — `dashboard-speed-02` from the free
   set, MIT licensed, no attribution required.
 

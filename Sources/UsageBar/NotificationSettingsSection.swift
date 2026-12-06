@@ -8,33 +8,69 @@ struct NotificationSettingsSection: View {
 
     var body: some View {
         Section {
-            Toggle(isOn: $alerts.preferences.warnsWhenLow) {
+            HStack(spacing: 10) {
+                SettingsSymbolIcon(systemName: "bell")
+
                 Text("Notify when a limit runs low")
                     .font(AppTheme.font(size: 13, weight: .medium))
-            }
-            .toggleStyle(.switch)
 
-            Picker(selection: $alerts.preferences.warnAtPercentLeft) {
-                ForEach(UsageAlertPreferences.warnAtChoices, id: \.self) { percent in
-                    Text("\(percent)% left").tag(percent)
-                }
-            } label: {
+                Spacer(minLength: 8)
+
+                Toggle("", isOn: $alerts.preferences.warnsWhenLow)
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                    .accessibilityLabel("Notify when a limit runs low")
+            }
+            .padding(.vertical, 1)
+
+            HStack(spacing: 10) {
+                SettingsSymbolIcon(systemName: "gauge.with.needle")
+
                 Text("Warn at")
                     .font(AppTheme.font(size: 13, weight: .medium))
+
+                Spacer(minLength: 8)
+
+                Picker("Warn at", selection: $alerts.preferences.warnAtPercentLeft) {
+                    ForEach(UsageAlertPreferences.warnAtChoices, id: \.self) { percent in
+                        Text("\(percent)% left")
+                            .monospacedDigit()
+                            .tag(percent)
+                    }
+                }
+                .labelsHidden()
+                .controlSize(.small)
+                .font(AppTheme.font(size: 12))
+                .fixedSize()
             }
             .disabled(!alerts.preferences.warnsWhenLow)
+            .opacity(alerts.preferences.warnsWhenLow ? 1 : 0.45)
+            .padding(.vertical, 1)
 
-            Toggle(isOn: $alerts.preferences.notifiesOnReset) {
+            HStack(spacing: 10) {
+                SettingsSymbolIcon(systemName: "arrow.counterclockwise")
+
                 Text("Notify when a limit resets")
                     .font(AppTheme.font(size: 13, weight: .medium))
+
+                Spacer(minLength: 8)
+
+                Toggle("", isOn: $alerts.preferences.notifiesOnReset)
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                    .accessibilityLabel("Notify when a limit resets")
             }
-            .toggleStyle(.switch)
+            .padding(.vertical, 1)
 
             if alerts.permission == .denied {
                 HStack(alignment: .center, spacing: 10) {
+                    SettingsSymbolIcon(systemName: "exclamationmark.triangle.fill", tint: .orange)
+
                     Text(Self.deniedMessage)
-                        .font(AppTheme.font(size: 11))
-                        .foregroundStyle(.secondary)
+                        .font(AppTheme.font(size: 11.5))
+                        .appSecondaryLabelStyle()
                         .fixedSize(horizontal: false, vertical: true)
 
                     Spacer(minLength: 8)
@@ -43,6 +79,7 @@ struct NotificationSettingsSection: View {
                         alerts.openNotificationSettings()
                     }
                 }
+                .padding(.vertical, 2)
             }
         } header: {
             SettingsSectionHeader(title: "Notifications")
