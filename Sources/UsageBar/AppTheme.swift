@@ -26,7 +26,6 @@ enum AppTheme {
 
     static let codexLogo: NSImage? = logo(named: "codex")
     static let claudeLogo: NSImage? = logo(named: "claude")
-    static let cursorLogo: NSImage? = logo(named: "cursor")
     static let antigravityLogo: NSImage? = logo(named: "antigravity")
     static let opencodeLogo: NSImage? = logo(named: "opencode")
     static let commandcodeLogo: NSImage? = logo(named: "commandcode")
@@ -35,7 +34,6 @@ enum AppTheme {
         switch provider {
         case .codex: return codexLogo
         case .claude: return claudeLogo
-        case .cursor: return cursorLogo
         case .antigravity: return antigravityLogo
         case .opencode: return opencodeLogo
         case .commandcode: return commandcodeLogo

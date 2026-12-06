@@ -1,13 +1,12 @@
 import Foundation
 
 enum UsageEndpoint: String, Codable, CaseIterable {
-    case codex, claude, claudeWhilePaused, cursor, antigravity, opencode, commandcode
+    case codex, claude, claudeWhilePaused, antigravity, opencode, commandcode
 
     var provider: LimitBucket.Provider {
         switch self {
         case .codex: return .codex
         case .claude, .claudeWhilePaused: return .claude
-        case .cursor: return .cursor
         case .antigravity: return .antigravity
         case .opencode: return .opencode
         case .commandcode: return .commandcode
@@ -22,7 +21,7 @@ enum UsageEndpoint: String, Codable, CaseIterable {
             return RefreshPolicy(interval: 15 * 60, manualGap: 60, refreshOnOpenAfter: 5 * 60)
         case .claudeWhilePaused:
             return RefreshPolicy(interval: 15 * 60, manualGap: nil, minimumGap: 15 * 60)
-        case .cursor, .antigravity, .opencode, .commandcode:
+        case .antigravity, .opencode, .commandcode:
             return RefreshPolicy(interval: 5 * 60)
         }
     }
@@ -142,15 +141,12 @@ struct UsageRefreshState: Codable {
 
 struct UsageFetchContext {
     var dataDate: Date?
-    var claudeQuotaCheck = false
-    var claudeScopedModelName: String?
     var heldKeyFingerprint: String?
 }
 
 enum UsageFetchResult {
     case codex(UsageResponse)
     case claude(ClaudeFetch)
-    case cursor(CursorUsageSnapshot)
     case antigravity(AntigravityUsageSnapshot)
     case opencode(OpenCodeUsageResponse)
     case commandcode(CommandCodeUsageSnapshot)
@@ -177,7 +173,6 @@ struct UsageFetcher {
     static var live: UsageFetcher {
         let codex = UsageService()
         let claude = ClaudeUsageService()
-        let cursor = CursorUsageService()
         let antigravity = AntigravityUsageService()
         let opencode = OpenCodeUsageService()
         let commandcode = CommandCodeUsageService()
@@ -188,13 +183,7 @@ struct UsageFetcher {
             case .claude:
                 return .claude(try await claude.fetchUsage(ownDataDate: context.dataDate))
             case .claudeWhilePaused:
-                return .claude(try await claude.fetchWhilePaused(
-                    ownDataDate: context.dataDate,
-                    quotaCheck: context.claudeQuotaCheck,
-                    scopedModelName: context.claudeScopedModelName
-                ))
-            case .cursor:
-                return .cursor(try await cursor.fetchUsage())
+                return .claude(try await claude.fetchWhilePaused(ownDataDate: context.dataDate))
             case .antigravity:
                 return .antigravity(try await antigravity.fetchUsage())
             case .opencode:

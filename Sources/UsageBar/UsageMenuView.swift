@@ -108,8 +108,7 @@ struct UsageMenuView: View {
                     message: model.popoverMessage(for: provider),
                     freshness: model.freshnessMessage(for: provider, at: displayDate),
                     date: displayDate,
-                    fetchedAt: model.dataDate(for: provider),
-                    supplementalMessage: provider == .cursor && !model.cursorBuckets.isEmpty ? model.cursorNotice : nil
+                    fetchedAt: model.dataDate(for: provider)
                 )
             }
         }

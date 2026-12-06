@@ -46,12 +46,6 @@ In this order:
    refetches only when the data is older than 5 minutes and the last call was
    at least 60 seconds ago. The refresh button follows the same 60-second
    floor.
-3. Optional, off by default (Settings → Claude): while source 2 is paused by a
-   429, at most once every 15 minutes, the quota check Claude Code itself sends
-   (Haiku 4.5, `max_tokens: 1`, user text "quota"). Usage Bar reads the
-   `anthropic-ratelimit-unified-*` headers (also on a 429 or `rejected`
-   response) and normalises 0–1 utilisation and unix-second resets to the usage
-   endpoint's model. Rows the headers cannot provide keep their last values.
 
 ### D4 Claude 429 pause
 
@@ -132,7 +126,7 @@ in instead of disappearing.
 
 ### D9 Refresh cadence
 
-Codex every 3 minutes; Claude per D3; Cursor, OpenCode Go and Command Code every
+Codex every 3 minutes; Claude per D3; Antigravity, OpenCode Go and Command Code every
 5 minutes. After wake or a network change, fetching waits until the network path
 is satisfied, and a network error in the first seconds after wake is never
 shown. The popover footer states the last update time ("Updated 2 min ago"),
@@ -179,11 +173,10 @@ exception text.
 
 Every provider's plan badge shows the plan name and never the provider brand:
 "Ultra" (the former Max 20x), "Max 5x", "Pro", "Plus", "Team", "Enterprise", "Go";
-never "Claude Ultra" or "Cursor Pro". The provider icon beside the badge
+never "Claude Ultra" or "Google AI Pro". The provider icon beside the badge
 already names the service. A leading brand word in a server or sign-in value
-("Claude ", "Cursor ", "ChatGPT ", "Codex ", "OpenCode ", "Command Code ") is
-dropped when a plan name remains after it. A plan whose own name contains a
-brand, such as "SuperGrok", stays as written.
+("Claude ", "Google AI ", "Google ", "Antigravity ", "ChatGPT ", "Codex ", "OpenCode ", "Command Code ") is
+dropped when a plan name remains after it.
 
 ## Codex
 
@@ -209,78 +202,7 @@ the daily check at launch. A failing automatic install backs off per version
 instead of downloading again on every open. The relaunch helper verifies the
 new process started and retries once.
 
-## Cursor, Grok, OpenCode Go, Command Code
-
-### D15 Cursor and Grok accounts
-
-Cursor and Grok accounts can be combined into one plan (The X Subscription).
-`GetSandUsageStatus.isUnified` tells the two account shapes apart.
-
-- Unified account (`isUnified == true`): one **Weekly Usage** bar from
-  `usagePercent`, reset at `nextResetTimestampUtc`, with `cursorPlanName` as
-  the plan badge. This bar is the Cursor value in the menu bar. **Cursor
-  Models**, **Other Models** and a separate **Grok Bot** bar are not shown.
-  When `GetCurrentPeriodUsage.spendLimitUsage.individualLimit` is above zero,
-  an **Additional Usage** row shows `individualUsed / individualLimit` in
-  dollars ("$12.00 / $50.00 spent"), reset at the end of the billing cycle. A pooled Enterprise
-  allowance or a missing percentage shows no weekly bar.
-- Pending account merge (`unifyPendingMerge` present on an account that is not
-  unified): the section says "Account merge in progress" instead of a 0 % bar.
-- Legacy account: **Cursor Models** and **Other Models** stay. When
-  `GetPlanInfo.planInfo.includedUsagePeriod` is weekly, their reset is
-  `includedUsageResetsAt`; otherwise it is the billing-cycle end. A **Grok
-  Bot** bar appears only when Sand reports a separate non-zero pool
-  (`hasNonZeroIncludedLimit == true`, no zero or pooled allowance, a
-  percentage present).
-- Enum values are accepted in their long (`SAND_BILLING_BRAND_GROK`,
-  `INCLUDED_USAGE_PERIOD_WEEKLY`) and short (`GROK`, `WEEKLY`) forms. Unknown
-  values and extra fields never fail the section; out-of-range timestamps are
-  dropped.
-- The three RPCs run once per refresh. There is no separately polled Grok Bot
-  endpoint.
-
-### D16 Cursor sign-in sources
-
-Tried in order; the first usable source wins:
-
-1. The Cursor editor's saved sign-in (`state.vscdb`, key
-   `cursorAuth/accessToken`), opened read-only. A plaintext value is used as
-   is. A value prefixed `cursor-safe-storage:v1:` is Electron safeStorage data:
-   base64, a `v10` header, AES-128-CBC with a 16-space IV and PKCS#7 padding,
-   keyed by PBKDF2-HMAC-SHA1 (salt `saltysalt`, 1003 rounds, 16 bytes) of the
-   **Cursor Safe Storage** Keychain password (account `Cursor`). Usage Bar
-   reads that item itself, not through `/usr/bin/security`, so an "Always
-   Allow" covers only Usage Bar. The read may ask the user once; the password
-   is kept in memory only. A refused read, or a password that no longer
-   decrypts the login, waits an hour before the next Keychain read, so a user
-   who chose "Allow" sees at most one prompt per hour. A failed read of the
-   Settings token waits the same hour instead of blocking until relaunch.
-2. The Grok Bot app's sign-in is **not** read. Its `sandSealedFile` files
-   belong to its local agent and use a second, app-specific AES-256-GCM layer
-   whose key sits in the app's own secret store; its Cursor token store is an
-   internal, multi-account format, and the app rotates the token itself.
-   Reading it would mean depending on private internals for no gain over
-   source 3.
-3. A **Cursor session token** pasted in Settings: the `WorkosCursorSessionToken`
-   cookie of cursor.com, whose value is `<user id>%3A%3A<access token>` (or
-   `::` once decoded). The field accepts the raw access token, `Bearer <token>`,
-   the cookie value with either separator, the `name=value` pair, or a whole
-   `Cookie:` header line, trims whitespace, and keeps only the access token.
-   Anything that is not a three-part token with a readable expiry is refused
-   with a short message, and so is a token that expires within a minute; a
-   Cursor API key, an encrypted editor value or another cookie is refused
-   rather than exchanged. The token is stored in Usage Bar's own Keychain item
-   and never shown again. The cookie's token is the editor's access token
-   wrapped with the user id, which the editor sends as `Bearer` to the same
-   endpoints; no client is seen sending the cookie's token itself to
-   `api2.cursor.sh`, so that last step rests on this shared shape.
-
-A failed Grok Bot status call (client error or refused token) falls back to
-the legacy layout; a server error keeps the last values. Usage Bar never
-renews a Cursor or Grok token. A token whose JWT `exp` has
-passed is skipped without a request. File and Keychain reads run off the main
-thread with a timeout. When no source works, the section explains how to sign
-in.
+## OpenCode Go and Command Code
 
 ### D17 OpenCode Go key
 
@@ -322,7 +244,7 @@ Go limits are per model and change over time.
   snapshot rows, and its section shows one line: "Signed out of OpenCode Go:
   the saved key no longer works. Run /connect in OpenCode, or hide OpenCode Go
   in Settings." (Command Code: "Run cmd login in Terminal"). Its menu bar
-  segment shows `--%`, as Cursor does when signed out.
+  segment shows `--%`.
 - While signed out, the saved key is sent to the provider at most once an
   hour. The normal 5-minute cycle still reads the credential locally, so a new
   key is tried at once. The provider returns to normal as soon as a request
@@ -347,9 +269,9 @@ Go limits are per model and change over time.
   also counts as reset.
 - Covered: every time window with a percentage and a reset time of a provider
   shown in the popover (D8): sessions, weeklies, model-scoped weeklies, Codex
-  primary, secondary and additional windows, Cursor weekly, OpenCode Go and
+  primary, secondary and additional windows, Antigravity, OpenCode Go and
   Command Code windows. Credit, balance and spend-limit rows never notify
-  (Cursor's additional usage and Command Code org limits are spend limits).
+  (Command Code org limits are spend limits).
 - One notification per window, threshold and reset period. The record is kept
   in `UserDefaults` across relaunches and dropped once its period has passed.
   A window is identified by provider, row and length class (5 hours, day,

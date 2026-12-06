@@ -9,7 +9,7 @@ final class UsageRefreshStateTests: XCTestCase {
         XCTAssertEqual(UsageEndpoint.codex.policy.interval, 180)
         XCTAssertEqual(UsageEndpoint.claude.policy.interval, 900)
         XCTAssertEqual(UsageEndpoint.claudeWhilePaused.policy.interval, 900)
-        XCTAssertEqual(UsageEndpoint.cursor.policy.interval, 300)
+        XCTAssertEqual(UsageEndpoint.antigravity.policy.interval, 300)
         XCTAssertEqual(UsageEndpoint.opencode.policy.interval, 300)
         XCTAssertEqual(UsageEndpoint.commandcode.policy.interval, 300)
     }
@@ -69,7 +69,7 @@ final class UsageRefreshStateTests: XCTestCase {
         XCTAssertTrue(state.canStartOnOpen(at: now.addingTimeInterval(301), policy: policy))
     }
 
-    func testOpeningThePopoverNeverStartsTheQuotaCheck() {
+    func testOpeningThePopoverNeverStartsThePausedCheck() {
         var state = UsageRefreshState()
         let policy = UsageEndpoint.claudeWhilePaused.policy
         state.begin(at: now)
@@ -80,7 +80,7 @@ final class UsageRefreshStateTests: XCTestCase {
         XCTAssertTrue(state.canStart(at: now.addingTimeInterval(900), force: false, policy: policy))
     }
 
-    func testQuotaCheckIsNotBlockedForDaysAfterTheClockMovesBack() {
+    func testPausedCheckIsNotBlockedForDaysAfterTheClockMovesBack() {
         var state = UsageRefreshState()
         let policy = UsageEndpoint.claudeWhilePaused.policy
         state.begin(at: now)

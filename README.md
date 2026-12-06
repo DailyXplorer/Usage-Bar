@@ -1,19 +1,14 @@
 # Usage  Bar
 
 Small macOS menu bar app (SwiftUI) that shows your **Codex** (ChatGPT plan),
-**Claude Code** (Anthropic plan), **Cursor**, **OpenCode** and **Command Code**
-usage limits: **percentage remaining** and time until reset.
+**Claude Code** (Anthropic plan), **Antigravity** (Google AI plan), **OpenCode**
+and **Command Code** usage limits: **percentage remaining** and time until reset.
 
-<p align="center">
-  <img src="docs/usage-bar-codex-cursor.jpg" alt="Usage Bar dashboard showing Codex and Cursor usage windows" width="300">
-</p>
-
-In the menu bar: `‹ChatGPT logo› 99% ‹Claude logo› 99% ‹Cursor logo› 99%` — the
-Codex window with the least left (5-hour or weekly), Claude's binding limit,
-then Cursor's **Weekly Usage** (the **Cursor Models** pool on legacy Cursor
-plans). OpenCode's
-**Current Session** and Command Code's **Current Session** windows can be turned
-on in Settings. The popover breaks down every window on each side.
+In the menu bar: `‹ChatGPT logo› 99% ‹Claude logo› 99% ‹Antigravity logo› 99%` —
+the Codex window with the least left (5-hour or weekly), Claude's binding limit,
+and Antigravity's **Current Session** window. OpenCode's **Current Session** and
+Command Code's **Current Session** windows can be turned on in Settings. The
+popover breaks down every window on each side.
 
 Claude's menu bar value is the first available of: the limit Anthropic marks as
 active, **Current Session**, **Current Week (All Models)**, then the most used
@@ -95,13 +90,12 @@ instances.
   button in the popover.
 
 You need a Codex CLI login (`codex login`) for ChatGPT limits, a Claude Code
-login for Anthropic limits, a signed-in Cursor editor or a Cursor session token
-in Settings for Cursor limits, an
-`opencode-go` API key (`/connect` → OpenCode Go) for OpenCode limits, and a
-Command Code login (`cmd login`) for Command Code limits. On first launch the
-popover and menu bar show the plans whose sign-in Usage Bar finds (Codex and
-Claude when it finds none). A plan you turn on without a sign-in shows how to
-sign in.
+login for Anthropic limits, an Antigravity CLI login (`agy`) for Google AI
+Gemini limits, an `opencode-go` API key (`/connect` → OpenCode Go) for OpenCode
+limits, and a Command Code login (`cmd login`) for Command Code limits. On first
+launch the popover and menu bar show the plans whose sign-in Usage Bar finds
+(Codex and Claude when it finds none). A plan you turn on without a sign-in
+shows how to sign in.
 
 ### From source
 
@@ -158,7 +152,7 @@ Agent workflow, tests, and GitHub releases are in [AGENTS.md](AGENTS.md).
   and saves it back to the same keychain entry or file. It first takes Claude
   Code's own refresh locks, re-reads the entry just before writing, keeps a
   newer token Claude Code wrote meanwhile, and changes only the token fields.
-- Usage comes from three sources, in this order:
+- Usage comes from two sources, in this order:
   1. **Claude Code's saved copy**: `cachedUsageUtilization` in `~/.claude.json`,
      when it is at most one hour old, belongs to the signed-in account and is
      newer than Usage Bar's own data. No network request.
@@ -167,12 +161,6 @@ Agent workflow, tests, and GitHub releases are in [AGENTS.md](AGENTS.md).
      15 minutes. Opening the popover refetches only when the data is older than
      5 minutes and the last call was at least a minute ago; the refresh button
      follows the same one-minute floor.
-  3. **Optional quota check** (Settings → Claude, off by default): while
-     Anthropic pauses the usage endpoint, Usage Bar can send, at most every
-     15 minutes, the same one-token request Claude Code sends at startup and
-     read the session and weekly limits from its response headers. That request
-     counts toward your Claude plan. It cannot see per-model weekly limits, so
-     those rows keep their last values.
 - When the usage endpoint answers 429, or 403 without an Anthropic error body
   (Claude Code treats that 403 as a throttle too), Usage Bar pauses it until
   `Retry-After`, or 5, 15, 30 then 60 minutes on repeated answers, never more
@@ -197,47 +185,14 @@ Agent workflow, tests, and GitHub releases are in [AGENTS.md](AGENTS.md).
   sign-in's plan fields; Usage Bar sends no profile request then.
 - If there is no Claude Code session, the section says how to sign in.
 
-### Cursor
+### Antigravity
 
-Cursor and Grok share one account since The X Subscription. Usage Bar supports
-both account shapes:
-
-- **Unified accounts** (Cursor and Grok combined): one **Weekly Usage** bar for
-  the shared weekly pool, with its reset time and the plan name as the badge.
-  When the account has a monthly additional-usage limit, an
-  **Additional Usage** row shows `$used / $limit spent`. The menu bar shows the weekly
-  pool. While Cursor is still merging the accounts, the section says
-  **Account merge in progress** instead of showing an empty bar.
-- **Legacy Cursor plans**: **Cursor Models** (Cursor Grok and Composer) and
-  **Other Models** (third-party models billed at API rates). On weekly plans
-  the reset comes from Cursor's plan details, otherwise from the billing cycle.
-  A **Grok Bot** bar appears only when the account still has a separate,
-  non-zero Grok Bot allowance. The menu bar shows the Cursor Models pool.
-
-Requests: `GetSandUsageStatus` and `GetCurrentPeriodUsage` on
-`https://api2.cursor.sh/aiserver.v1.DashboardService/`, plus `GetPlanInfo` for
-legacy accounts (cached for an hour). All three use the same Cursor token and
-are made together, once per refresh.
-
-Sign-in sources, first usable one wins:
-
-1. The Cursor editor's saved sign-in in
-   `~/Library/Application Support/Cursor/User/globalStorage/state.vscdb`
-   (`cursorAuth/accessToken`), opened read-only. Cursor 3.27 and later encrypt
-   that value; Usage Bar decrypts it with the **Cursor Safe Storage** Keychain
-   item, which macOS may ask you to allow once.
-2. A **Cursor session token** pasted in **Settings** → **Cursor**: sign in at
-   cursor.com in your browser, open its developer tools, and copy the
-   `WorkosCursorSessionToken` cookie under Cookies for cursor.com. The value
-   (`user_…%3A%3A…`), the `name=value` pair or the whole `Cookie:` line all
-   work; Usage Bar keeps only the access token, in its own Keychain item. A
-   value that is not a Cursor session token, or one that has expired, is
-   refused with a short message.
-
-The Grok Bot app's sign-in is not read: its sealed files belong to its local
-agent, not to your account, and its token store is internal to the app (see
-[docs/DECISIONS.md](docs/DECISIONS.md)). Usage Bar never renews a Cursor or
-Grok token. When no source works, the section says how to sign in.
+- Calls the official unmodified `agy` CLI (`agy usage --json`, falling back to
+  `agy -p /usage --output-format json --print-timeout 15s` if needed) without
+  extracting or reusing OAuth tokens.
+- Shows Gemini **Current Session** (5-hour) and **Weekly Limit** windows only.
+- Reads the plan tier (`Ultra`, `Pro`, `Plus`, `Enterprise`, `Free`) through
+  `agy acp` metadata, cached for 24 hours.
 
 ### OpenCode
 
@@ -289,7 +244,7 @@ and an error on one side does not wipe out the other sides' bars.
 
 Each provider shown in the popover refreshes on its own schedule after its
 previous request completes: Codex every 3 minutes, Claude every 15 minutes,
-Cursor, OpenCode and Command Code every 5 minutes. Opening the popover fetches
+Antigravity, OpenCode and Command Code every 5 minutes. Opening the popover fetches
 only data that is due (Claude: see above). Every provider request goes through
 a session with no URL cache and no cookies, so a cached reply is never
 replayed. Polling stops during sleep and in-flight replies are dropped. No
@@ -338,7 +293,7 @@ open. Missing reset times are omitted until a response supplies a reliable date.
   including for the menu bar label. `AppTheme.nsFont` applies optical sizing
   through the `opsz` axis (clamped to the supported 9–40 range) and weights
   through the `wght` axis.
-- Provider logomarks (ChatGPT logo for Codex, Claude spark, Cursor cube,
+- Provider logomarks (ChatGPT logo for Codex, Claude spark, Antigravity mark,
   OpenCode **O**, Command Code command symbol) are bundled as SVG and rendered
   as templates so they follow the menu bar theme. They are optically padded to
   read at the same size in the 12 px menu bar label and 16 px Settings row.
@@ -349,8 +304,7 @@ open. Missing reset times are omitted until a response supplies a reliable date.
 - macOS 14+ (Sonoma or newer), Apple Silicon and Intel
 - Signed in to the Codex CLI with a ChatGPT account: `codex login`
 - For the Claude side: signed in to Claude Code (`claude`, then `/login`)
-- For the Cursor side: signed in to the Cursor editor, or a Cursor session
-  token pasted in Settings
+- For the Antigravity side: signed in to Antigravity (`agy`)
 - For the OpenCode side: an `opencode-go` key (`/connect` → OpenCode Go)
 - For the Command Code side: signed in to the Command Code CLI (`cmd login`)
 - To **build from source**: Xcode Command Line Tools (`xcode-select --install`)
@@ -366,8 +320,8 @@ open. Missing reset times are omitted until a response supplies a reliable date.
   trusted distribution channel.
 - No data leaves your machine beyond the usage requests to chatgpt.com,
   api.anthropic.com, platform.claude.com (Claude sign-in renewal),
-  api2.cursor.sh, opencode.ai and api.commandcode.ai,
-  identical to the ones the CLIs, Cursor, OpenCode and Command Code themselves
+  opencode.ai, api.commandcode.ai, and the local `agy` CLI,
+  identical to the ones the CLIs, Antigravity, OpenCode and Command Code themselves
   make, and the optional GitHub Releases check for updates.
 - **Keychain**: the `Claude Code-credentials` entry is created by Claude Code
   through `/usr/bin/security`, so its ACL only trusts that binary. The app goes
@@ -378,12 +332,6 @@ open. Missing reset times are omitted until a response supplies a reliable date.
   Code renews it, so Claude Code keeps working with the new token. If the
   renewal is refused, the section shows "Claude Code sign-in expired" until
   you run `claude`, then `/login`.
-- With the optional Claude quota check turned on, Usage Bar also calls
-  `api.anthropic.com/v1/messages` with a one-token request while the usage
-  endpoint is paused.
-- The Cursor token is read from the Cursor editor's sign-in or from the token
-  saved in Settings. If it has expired, the section says so until Cursor
-  renews it or you paste a new token. Usage Bar does not renew it.
 - The `opencode-go` key is read from OpenCode's local database or `auth.json`.
   If it is missing, the section says how to add one. If it is rejected twice,
   the provider shows as signed out until `/connect` writes a new key.
@@ -421,7 +369,7 @@ Bundled third-party assets keep their own:
 - **Hugeicons** (`Support/AppIcon.svg`) — `dashboard-speed-02` from the free
   set, MIT licensed, no attribution required.
 
-The ChatGPT, Claude, Cursor, OpenCode, and Command Code logos remain the
+The ChatGPT, Claude, Antigravity, OpenCode, and Command Code logos remain the
 property of their respective owners; they are used here to identify
 the services being queried, not to imply any affiliation. This project is
-affiliated with neither OpenAI, Anthropic, Cursor, OpenCode nor Command Code.
+affiliated with neither OpenAI, Anthropic, Google, OpenCode nor Command Code.

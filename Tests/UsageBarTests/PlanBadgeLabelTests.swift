@@ -13,11 +13,11 @@ final class PlanBadgeLabelTests: XCTestCase {
         XCTAssertEqual(PlanBadgeLabel.text(for: "Pro", provider: .codex), "Pro 20x")
     }
 
-    func testCursorKeepsProAndProPlus() {
-        XCTAssertEqual(PlanBadgeLabel.text(for: "pro", provider: .cursor), "Pro")
-        XCTAssertEqual(PlanBadgeLabel.text(for: "pro+", provider: .cursor), "Pro+")
-        XCTAssertEqual(PlanBadgeLabel.text(for: "pro_plus", provider: .cursor), "Pro+")
-        XCTAssertEqual(PlanBadgeLabel.text(for: "proplus", provider: .cursor), "Pro+")
+    func testAntigravityMapsPlanTiers() {
+        XCTAssertEqual(PlanBadgeLabel.text(for: "Google AI Pro", provider: .antigravity), "Pro")
+        XCTAssertEqual(PlanBadgeLabel.text(for: "Google AI Ultra", provider: .antigravity), "Ultra")
+        XCTAssertEqual(PlanBadgeLabel.text(for: "Google AI Plus", provider: .antigravity), "Plus")
+        XCTAssertEqual(PlanBadgeLabel.text(for: "Antigravity Pro", provider: .antigravity), "Pro")
     }
 
     func testClaudeMapsMaxMultipliersWithoutTheBrand() {
@@ -39,16 +39,13 @@ final class PlanBadgeLabelTests: XCTestCase {
     func testEveryProviderDropsALeadingBrandWord() {
         XCTAssertEqual(PlanBadgeLabel.text(for: "ChatGPT Plus", provider: .codex), "Plus")
         XCTAssertEqual(PlanBadgeLabel.text(for: "Codex Pro", provider: .codex), "Pro 20x")
-        XCTAssertEqual(PlanBadgeLabel.text(for: "Cursor Pro+", provider: .cursor), "Pro+")
-        XCTAssertEqual(PlanBadgeLabel.text(for: "cursor ultra", provider: .cursor), "Ultra")
+        XCTAssertEqual(PlanBadgeLabel.text(for: "Google AI Ultra", provider: .antigravity), "Ultra")
         XCTAssertEqual(PlanBadgeLabel.text(for: "OpenCode Go", provider: .opencode), "Go")
         XCTAssertEqual(PlanBadgeLabel.text(for: "Command Code Pro", provider: .commandcode), "Pro")
     }
 
     func testABrandAloneOrInsideAPlanNameStays() {
         XCTAssertEqual(PlanBadgeLabel.text(for: "Claude", provider: .claude), "Claude")
-        XCTAssertEqual(PlanBadgeLabel.text(for: "SuperGrok", provider: .cursor), "SuperGrok")
-        XCTAssertEqual(PlanBadgeLabel.text(for: "SuperGrok Heavy", provider: .cursor), "SuperGrok Heavy")
         XCTAssertEqual(PlanBadgeLabel.text(for: "Claudette", provider: .claude), "Claudette")
     }
 
@@ -71,7 +68,7 @@ final class PlanBadgeLabelTests: XCTestCase {
     func testSharedLabelsStayUnchanged() {
         XCTAssertEqual(PlanBadgeLabel.text(for: "plus", provider: .codex), "Plus")
         XCTAssertEqual(PlanBadgeLabel.text(for: "team", provider: .codex), "Team")
-        XCTAssertEqual(PlanBadgeLabel.text(for: "ultra", provider: .cursor), "Ultra")
+        XCTAssertEqual(PlanBadgeLabel.text(for: "ultra", provider: .antigravity), "Ultra")
         XCTAssertEqual(PlanBadgeLabel.text(for: "enterprise", provider: .opencode), "Enterprise")
     }
 }

@@ -5,8 +5,6 @@ struct UsageSnapshot: Codable {
     var codexPlan: String?
     var claudeBuckets: [LimitBucket] = []
     var claudePlan: String?
-    var cursorBuckets: [LimitBucket] = []
-    var cursorPlan: String?
     var antigravityBuckets: [LimitBucket] = []
     var antigravityPlan: String?
     var opencodeBuckets: [LimitBucket] = []
@@ -18,7 +16,7 @@ struct UsageSnapshot: Codable {
 
     private enum CodingKeys: String, CodingKey {
         case codexBuckets, codexPlan, claudeBuckets, claudePlan
-        case cursorBuckets, cursorPlan, antigravityBuckets, antigravityPlan
+        case antigravityBuckets, antigravityPlan
         case opencodeBuckets, opencodePlan
         case commandcodeBuckets, commandcodePlan, fetchedAt, refreshStates
     }
@@ -28,8 +26,6 @@ struct UsageSnapshot: Codable {
         codexPlan: String? = nil,
         claudeBuckets: [LimitBucket] = [],
         claudePlan: String? = nil,
-        cursorBuckets: [LimitBucket] = [],
-        cursorPlan: String? = nil,
         antigravityBuckets: [LimitBucket] = [],
         antigravityPlan: String? = nil,
         opencodeBuckets: [LimitBucket] = [],
@@ -43,8 +39,6 @@ struct UsageSnapshot: Codable {
         self.codexPlan = codexPlan
         self.claudeBuckets = claudeBuckets
         self.claudePlan = claudePlan
-        self.cursorBuckets = cursorBuckets
-        self.cursorPlan = cursorPlan
         self.antigravityBuckets = antigravityBuckets
         self.antigravityPlan = antigravityPlan
         self.opencodeBuckets = opencodeBuckets
@@ -61,8 +55,6 @@ struct UsageSnapshot: Codable {
         codexPlan = try? container.decodeIfPresent(String.self, forKey: .codexPlan)
         claudeBuckets = container.lenientBuckets(forKey: .claudeBuckets)
         claudePlan = try? container.decodeIfPresent(String.self, forKey: .claudePlan)
-        cursorBuckets = container.lenientBuckets(forKey: .cursorBuckets)
-        cursorPlan = try? container.decodeIfPresent(String.self, forKey: .cursorPlan)
         antigravityBuckets = container.lenientBuckets(forKey: .antigravityBuckets)
         antigravityPlan = try? container.decodeIfPresent(String.self, forKey: .antigravityPlan)
         opencodeBuckets = container.lenientBuckets(forKey: .opencodeBuckets)
@@ -78,7 +70,6 @@ struct UsageSnapshot: Codable {
         var copy = self
         copy.codexBuckets = Self.current(codexBuckets.map(CodexLimits.relabeled), now: now)
         copy.claudeBuckets = Self.current(claudeBuckets.map(ClaudeLimits.relabeled), now: now)
-        copy.cursorBuckets = Self.current(cursorBuckets.map(CursorLimits.relabeled), now: now)
         copy.antigravityBuckets = Self.current(antigravityBuckets.map(AntigravityLimits.relabeled), now: now)
         copy.opencodeBuckets = Self.current(opencodeBuckets.map(OpenCodeLimits.relabeled), now: now)
         copy.opencodePlan = OpenCodeLimits.plan(for: copy.opencodeBuckets)
@@ -200,9 +191,6 @@ enum ProviderCredentialDetector {
         if [home.appendingPathComponent(".claude/.credentials.json"), home.appendingPathComponent(".claude.json")]
             .contains(where: exists) {
             found.insert(.claude)
-        }
-        if exists(home.appendingPathComponent("Library/Application Support/Cursor/User/globalStorage/state.vscdb")) {
-            found.insert(.cursor)
         }
         if [
             home.appendingPathComponent(".gemini/antigravity-cli/settings.json"),

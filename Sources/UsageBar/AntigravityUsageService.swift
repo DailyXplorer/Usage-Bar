@@ -64,7 +64,7 @@ actor AntigravityUsageService {
             CLIProcessRunner.childEnvironment()
         },
         timeout: TimeInterval = 25,
-        now: @escaping @Sendable () -> Date = Date.init,
+        now: @escaping @Sendable () -> Date = { Date() },
         commandRunner: @escaping CommandRunner = { executableURL, arguments, environment, timeout in
             try await CLIProcessRunner.run(
                 executableURL: executableURL,

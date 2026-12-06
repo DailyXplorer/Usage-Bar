@@ -64,40 +64,32 @@ final class UsageMenuSnapshotTests: XCTestCase {
                 ),
             ],
             claudePlan: "max_5x",
-            cursorBuckets: [
+            antigravityBuckets: [
                 LimitBucket(
-                    provider: .cursor,
-                    kind: .cursorModels,
-                    name: "Cursor Models",
+                    provider: .antigravity,
+                    kind: .session,
+                    scope: "gemini-5h",
+                    name: WindowLabels.currentSession,
                     usedPercent: 8,
-                    resetAt: Date(timeIntervalSince1970: 1_789_244_447),
-                    resetAfterSeconds: 2_678_400,
-                    limitWindowSeconds: 2_678_400,
-                    reached: false
-                ),
-                LimitBucket(
-                    provider: .cursor,
-                    kind: .otherModels,
-                    name: "Other Models",
-                    usedPercent: 21,
-                    resetAt: Date(timeIntervalSince1970: 1_789_244_447),
-                    resetAfterSeconds: 2_678_400,
-                    limitWindowSeconds: 2_678_400,
-                    reached: false
-                ),
-                LimitBucket(
-                    provider: .cursor,
-                    kind: .grokBot,
-                    name: CursorLimits.grokBotDisplayName,
-                    usedPercent: 19,
                     resetAt: Date(timeIntervalSince1970: 1_786_363_200),
-                    resetAfterSeconds: 86_400,
-                    limitWindowSeconds: CursorLimits.weekSeconds,
+                    resetAfterSeconds: 10_800,
+                    limitWindowSeconds: AntigravityLimits.sessionWindowSeconds,
+                    reached: false
+                ),
+                LimitBucket(
+                    provider: .antigravity,
+                    kind: .weekly,
+                    scope: "gemini-weekly",
+                    name: WindowLabels.weeklyLimit,
+                    usedPercent: 21,
+                    resetAt: Date(timeIntervalSince1970: 1_786_800_000),
+                    resetAfterSeconds: 432_000,
+                    limitWindowSeconds: AntigravityLimits.weeklyWindowSeconds,
                     reached: false
                 ),
             ],
-            cursorPlan: "pro",
-            menuBarProviders: [.codex, .claude, .cursor]
+            antigravityPlan: "Pro",
+            menuBarProviders: [.codex, .claude, .antigravity]
         )
 
         let buildDirectory = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
@@ -180,13 +172,12 @@ final class UsageMenuSnapshotTests: XCTestCase {
             ],
             planType: "prolite",
             lastUpdated: Date(),
-            cursorBuckets: [
-                bucket(provider: .cursor, kind: .cursorModels, name: "Cursor Models"),
-                bucket(provider: .cursor, kind: .otherModels, name: "Other Models"),
-                bucket(provider: .cursor, kind: .grokBot, name: CursorLimits.grokBotDisplayName),
+            antigravityBuckets: [
+                bucket(provider: .antigravity, kind: .session, name: WindowLabels.currentSession),
+                bucket(provider: .antigravity, kind: .weekly, name: WindowLabels.weeklyLimit),
             ],
-            cursorPlan: "pro",
-            menuBarProviders: [.codex, .claude, .cursor]
+            antigravityPlan: "Pro",
+            menuBarProviders: [.codex, .claude, .antigravity]
         )
         let suiteName = UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
@@ -219,13 +210,13 @@ final class UsageMenuSnapshotTests: XCTestCase {
             ],
             planType: "prolite",
             lastUpdated: Date(),
-            cursorBuckets: [
-                bucket(provider: .cursor, kind: .cursorModels, name: "Cursor Models"),
-                bucket(provider: .cursor, kind: .otherModels, name: "Other Models"),
-                bucket(provider: .cursor, kind: .grokBot, name: CursorLimits.grokBotDisplayName),
+            opencodeBuckets: [
+                bucket(provider: .opencode, kind: .rolling, name: OpenCodeLimits.rollingDisplayName),
+                bucket(provider: .opencode, kind: .weekly, name: OpenCodeLimits.weeklyDisplayName),
+                bucket(provider: .opencode, kind: .monthly, name: OpenCodeLimits.monthlyDisplayName),
             ],
-            cursorPlan: "pro",
-            menuBarProviders: [.codex, .cursor]
+            opencodePlan: OpenCodeLimits.planName,
+            menuBarProviders: [.codex, .opencode]
         )
         let suiteName = UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
@@ -463,8 +454,6 @@ final class UsageMenuSnapshotTests: XCTestCase {
             lastUpdated: now.addingTimeInterval(-60),
             claudeBuckets: try claudeBuckets(ClaudeFixtures.withoutSession, now: now),
             claudePlan: "Ultra",
-            cursorBuckets: try unifiedCursorBuckets(now: now),
-            cursorPlan: "Ultra",
             antigravityBuckets: [
                 LimitBucket(
                     provider: .antigravity,
@@ -515,24 +504,6 @@ final class UsageMenuSnapshotTests: XCTestCase {
         }
     }
 
-    private func unifiedCursorBuckets(now: Date) throws -> [LimitBucket] {
-        let iso = ISO8601DateFormatter()
-        let cycleEnd = Int64(now.addingTimeInterval(18 * 86_400).timeIntervalSince1970 * 1_000)
-        let period = """
-        {"billingCycleStart":"\(cycleEnd - 30 * 86_400_000)","billingCycleEnd":"\(cycleEnd)","spendLimitUsage":{"individualLimit":5000,"individualUsed":1200},"enabled":true}
-        """
-        let sand = """
-        {"currentPeriodStart":"\(iso.string(from: now.addingTimeInterval(-3 * 86_400)))","nextResetTimestampUtc":"\(iso.string(from: now.addingTimeInterval(4 * 86_400)))","usagePercent":37.5,"cursorPlanName":"Ultra","isUnified":true}
-        """
-        let snapshot = CursorUsageSnapshot(
-            period: try JSONDecoder().decode(CursorUsageResponse.self, from: Data(period.utf8)),
-            sand: try JSONDecoder().decode(CursorSandUsageStatus.self, from: Data(sand.utf8)),
-            planInfo: nil,
-            membershipType: nil
-        )
-        return CursorLimits.layout(for: snapshot, now: now).buckets
-    }
-
     private func openCodeBuckets(now: Date) throws -> [LimitBucket] {
         let iso = ISO8601DateFormatter()
         let payload = """
@@ -561,7 +532,7 @@ final class UsageMenuSnapshotTests: XCTestCase {
     }
 
     @MainActor
-    func testSettingsShowsPopoverAndMenuBarTogglesAndTheClaudeFallback() throws {
+    func testSettingsShowsPopoverAndMenuBarToggles() throws {
         AppTheme.loadFont()
         let suiteName = UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
@@ -572,7 +543,7 @@ final class UsageMenuSnapshotTests: XCTestCase {
             planType: "pro",
             lastUpdated: Date(),
             menuBarProviders: [.codex, .claude],
-            popoverProviders: [.codex, .claude, .cursor],
+            popoverProviders: [.codex, .claude, .antigravity],
             defaults: defaults
         )
         let updater = stubUpdater(defaults: defaults)
@@ -591,9 +562,8 @@ final class UsageMenuSnapshotTests: XCTestCase {
             let png = try XCTUnwrap(representation.representation(using: .png, properties: [:]))
             try png.write(to: buildDirectory.appendingPathComponent("UsageBar-settings-\(scheme == .dark ? "dark" : "light").png"))
         }
-        XCTAssertTrue(model.isVisibleInPopover(.cursor))
-        XCTAssertFalse(model.isVisibleInMenuBar(.cursor))
-        XCTAssertFalse(model.claudeQuotaCheckEnabled)
+        XCTAssertTrue(model.isVisibleInPopover(.antigravity))
+        XCTAssertFalse(model.isVisibleInMenuBar(.antigravity))
     }
 
     private static let codexProWeeklyOnly = """

@@ -3,7 +3,6 @@ import SwiftUI
 
 @MainActor
 final class UsageModel: ObservableObject {
-    static let claudeQuotaCheckKey = "claudeQuotaCheck"
     static let wakeGrace: TimeInterval = 60
 
     @Published private(set) var buckets: [LimitBucket] = [] {
@@ -23,22 +22,6 @@ final class UsageModel: ObservableObject {
     @Published private(set) var claudePlan: String?
     @Published private(set) var claudeErrorMessage: String?
     @Published private(set) var claudeAvailable = false
-    @Published var claudeQuotaCheckEnabled: Bool {
-        didSet {
-            defaults.set(claudeQuotaCheckEnabled, forKey: Self.claudeQuotaCheckKey)
-            if claudeQuotaCheckEnabled, started {
-                refreshNow()
-            }
-        }
-    }
-
-    @Published private(set) var cursorBuckets: [LimitBucket] = [] {
-        didSet { scheduleResetRedraw() }
-    }
-    @Published private(set) var cursorPlan: String?
-    @Published private(set) var cursorErrorMessage: String?
-    @Published private(set) var cursorAvailable = false
-    @Published private(set) var cursorNotice: String?
 
     @Published private(set) var antigravityBuckets: [LimitBucket] = [] {
         didSet { scheduleResetRedraw() }
@@ -117,7 +100,6 @@ final class UsageModel: ObservableObject {
         self.automaticallySchedules = automaticallySchedules
         self.alerts = alerts ?? UsageAlertCenter(defaults: defaults)
         providers = ProviderPreferences.load(from: defaults, detected: detectedProviders)
-        claudeQuotaCheckEnabled = defaults.bool(forKey: Self.claudeQuotaCheckKey)
         restoreSnapshot()
     }
 
@@ -129,9 +111,6 @@ final class UsageModel: ObservableObject {
         claudeBuckets = snapshot.claudeBuckets
         claudePlan = snapshot.claudePlan
         claudeAvailable = !snapshot.claudeBuckets.isEmpty
-        cursorBuckets = snapshot.cursorBuckets
-        cursorPlan = snapshot.cursorPlan
-        cursorAvailable = !snapshot.cursorBuckets.isEmpty
         antigravityBuckets = snapshot.antigravityBuckets
         antigravityPlan = snapshot.antigravityPlan
         antigravityAvailable = !snapshot.antigravityBuckets.isEmpty
@@ -148,7 +127,6 @@ final class UsageModel: ObservableObject {
         updateLastUpdated()
         errorMessage = refreshStates[.codex]?.lastError
         claudeErrorMessage = refreshStates[.claude]?.lastError
-        cursorErrorMessage = refreshStates[.cursor]?.lastError
         antigravityErrorMessage = refreshStates[.antigravity]?.lastError
         opencodeErrorMessage = refreshStates[.opencode]?.lastError
         commandcodeErrorMessage = refreshStates[.commandcode]?.lastError
@@ -164,8 +142,6 @@ final class UsageModel: ObservableObject {
                 codexPlan: planType,
                 claudeBuckets: claudeBuckets,
                 claudePlan: claudePlan,
-                cursorBuckets: cursorBuckets,
-                cursorPlan: cursorPlan,
                 antigravityBuckets: antigravityBuckets,
                 antigravityPlan: antigravityPlan,
                 opencodeBuckets: opencodeBuckets,
@@ -234,8 +210,6 @@ final class UsageModel: ObservableObject {
         lastUpdated: Date,
         claudeBuckets: [LimitBucket] = [],
         claudePlan: String? = nil,
-        cursorBuckets: [LimitBucket] = [],
-        cursorPlan: String? = nil,
         antigravityBuckets: [LimitBucket] = [],
         antigravityPlan: String? = nil,
         opencodeBuckets: [LimitBucket] = [],
@@ -246,7 +220,6 @@ final class UsageModel: ObservableObject {
         popoverProviders: Set<LimitBucket.Provider>? = nil,
         defaults: UserDefaults = .standard,
         errorMessage: String? = nil,
-        cursorAvailable: Bool? = nil,
         antigravityAvailable: Bool? = nil,
         opencodeAvailable: Bool? = nil,
         commandcodeAvailable: Bool? = nil,
@@ -262,16 +235,12 @@ final class UsageModel: ObservableObject {
             try await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
         }
         automaticallySchedules = true
-        claudeQuotaCheckEnabled = false
         buckets = previewBuckets
         self.planType = planType
         self.lastUpdated = lastUpdated
         self.claudeBuckets = claudeBuckets
         self.claudePlan = claudePlan
         claudeAvailable = !claudeBuckets.isEmpty
-        self.cursorBuckets = cursorBuckets
-        self.cursorPlan = cursorPlan
-        self.cursorAvailable = cursorAvailable ?? !cursorBuckets.isEmpty
         self.antigravityBuckets = antigravityBuckets
         self.antigravityPlan = antigravityPlan
         self.antigravityAvailable = antigravityAvailable ?? !antigravityBuckets.isEmpty
@@ -345,24 +314,6 @@ final class UsageModel: ObservableObject {
         default:
             return "\(bucket.name) limit"
         }
-    }
-
-    var cursorMenuBarBucket: LimitBucket? {
-        CursorLimits.menuBarBucket(in: displayed(.cursor))
-    }
-
-    var menuBarCursorText: String? {
-        guard let bucket = cursorMenuBarBucket else { return nil }
-        return "\(bucket.remainingPercent)%"
-    }
-
-    var menuBarCursorDisplay: String {
-        menuBarCursorText ?? placeholder(for: .cursor)
-    }
-
-    var menuBarCursorAccessibilityText: String? {
-        guard let bucket = cursorMenuBarBucket else { return nil }
-        return CursorLimits.menuBarAccessibilityText(for: bucket)
     }
 
     var antigravityMenuBarBucket: LimitBucket? {
@@ -453,12 +404,6 @@ final class UsageModel: ObservableObject {
                     logo: AppTheme.claudeLogo,
                     value: menuBarClaudeDisplay
                 )
-            case .cursor:
-                return MenuBarSegment(
-                    provider: .cursor,
-                    logo: AppTheme.cursorLogo,
-                    value: menuBarCursorDisplay
-                )
             case .antigravity:
                 return MenuBarSegment(
                     provider: .antigravity,
@@ -492,11 +437,6 @@ final class UsageModel: ObservableObject {
             parts.append(claude)
         } else if providers.menuBar.contains(.claude) {
             parts.append("Claude unavailable")
-        }
-        if providers.menuBar.contains(.cursor), let cursor = menuBarCursorAccessibilityText {
-            parts.append(cursor)
-        } else if providers.menuBar.contains(.cursor) {
-            parts.append("Cursor unavailable")
         }
         if providers.menuBar.contains(.antigravity), let antigravity = menuBarAntigravityAccessibilityText {
             parts.append(antigravity)
@@ -641,8 +581,6 @@ final class UsageModel: ObservableObject {
         refreshStates[endpoint] = state
         let context = UsageFetchContext(
             dataDate: dataDate(for: endpoint.provider),
-            claudeQuotaCheck: claudeQuotaCheckEnabled,
-            claudeScopedModelName: claudeScopedModelName,
             heldKeyFingerprint: state.keyRejection.flatMap { $0.holdsRequests(at: date) ? $0.fingerprint : nil }
         )
         let fetch = fetcher.fetch
@@ -663,12 +601,6 @@ final class UsageModel: ObservableObject {
             self.scheduleNextRefresh()
         }
         requests[endpoint] = Request(id: id, task: task)
-    }
-
-    private var claudeScopedModelName: String? {
-        let scoped = claudeBuckets.filter { $0.kind == .weeklyScoped }
-        guard scoped.count == 1 else { return nil }
-        return ClaudeLimits.scopedModel(fromStoredName: scoped[0].name)
     }
 
     func dataDate(for provider: LimitBucket.Provider) -> Date? {
@@ -744,10 +676,6 @@ final class UsageModel: ObservableObject {
                 state.succeed(at: date, interval: interval)
             case .claude(let fetch):
                 receiveClaude(fetch, from: endpoint, state: &state, at: date)
-            case .cursor(let snapshot):
-                applyCursor(snapshot)
-                cursorErrorMessage = nil
-                state.succeed(at: date, interval: interval)
             case .antigravity(let response):
                 applyAntigravity(response)
                 antigravityErrorMessage = nil
@@ -810,14 +738,7 @@ final class UsageModel: ObservableObject {
         }
         let fresh = ClaudeLimits.buckets(from: usage, now: date)
         claudeAvailable = true
-        claudeBuckets = fetch.source == .quotaCheck
-            ? ClaudeLimits.merged(
-                fresh: fresh,
-                previous: claudeBuckets,
-                now: date,
-                previousFetchedAt: dataDate(for: .claude)
-            )
-            : fresh
+        claudeBuckets = fresh
         state.succeed(
             at: date,
             dataDate: fetch.dataDate,
@@ -878,7 +799,6 @@ final class UsageModel: ObservableObject {
         switch error {
         case UsageError.throttled(let retryAfter),
              ClaudeUsageError.throttled(let retryAfter),
-             CursorUsageError.throttled(let retryAfter),
              AntigravityUsageError.throttled(let retryAfter),
              OpenCodeUsageError.throttled(let retryAfter),
              CommandCodeUsageError.throttled(let retryAfter):
@@ -918,7 +838,7 @@ final class UsageModel: ObservableObject {
 
     private static func isNetworkFailure(_ error: Error) -> Bool {
         switch error {
-        case UsageError.network, ClaudeUsageError.offline, ClaudeUsageError.network, CursorUsageError.network,
+        case UsageError.network, ClaudeUsageError.offline, ClaudeUsageError.network,
              OpenCodeUsageError.network, CommandCodeUsageError.network:
             return true
         default:
@@ -950,17 +870,6 @@ final class UsageModel: ObservableObject {
             } else if endpoint == .claude {
                 claudeAvailable = true
                 claudeErrorMessage = error.localizedDescription
-            }
-        case .cursor:
-            if case CursorUsageError.notSignedIn = error {
-                cursorAvailable = false
-                cursorBuckets = []
-                cursorPlan = nil
-                cursorNotice = nil
-                cursorErrorMessage = nil
-            } else {
-                cursorAvailable = true
-                cursorErrorMessage = error.localizedDescription
             }
         case .antigravity:
             if case AntigravityUsageError.notSignedIn = error {
@@ -1021,7 +930,6 @@ final class UsageModel: ObservableObject {
         switch provider {
         case .codex: return buckets
         case .claude: return claudeBuckets
-        case .cursor: return cursorBuckets
         case .antigravity: return antigravityBuckets
         case .opencode: return opencodeBuckets
         case .commandcode: return commandcodeBuckets
@@ -1032,7 +940,6 @@ final class UsageModel: ObservableObject {
         switch provider {
         case .codex: return planType
         case .claude: return claudePlan
-        case .cursor: return cursorPlan
         case .antigravity: return antigravityPlan
         case .opencode: return opencodePlan
         case .commandcode: return commandcodePlan
@@ -1043,7 +950,6 @@ final class UsageModel: ObservableObject {
         switch provider {
         case .codex: return errorMessage
         case .claude: return claudeErrorMessage
-        case .cursor: return cursorErrorMessage
         case .antigravity: return antigravityErrorMessage
         case .opencode: return opencodeErrorMessage
         case .commandcode: return commandcodeErrorMessage
@@ -1106,14 +1012,6 @@ final class UsageModel: ObservableObject {
         reached = buckets.contains { $0.reached }
     }
 
-    private func applyCursor(_ snapshot: CursorUsageSnapshot) {
-        let layout = CursorLimits.layout(for: snapshot, now: now())
-        cursorAvailable = true
-        cursorPlan = layout.plan
-        cursorBuckets = layout.buckets
-        cursorNotice = layout.notice
-    }
-
     private func applyAntigravity(_ usage: AntigravityUsageSnapshot) {
         antigravityAvailable = true
         antigravityPlan = usage.plan ?? antigravityPlan
@@ -1152,16 +1050,6 @@ final class UsageModel: ObservableObject {
             if isLoading { return nil }
             if !claudeAvailable { return ClaudeUsageError.notSignedIn.localizedDescription }
             return claudeBuckets.isEmpty ? "Claude returned no limits." : nil
-        case .cursor:
-            if let cursorErrorMessage { return cursorErrorMessage }
-            if isLoading { return nil }
-            if cursorAvailable && cursorBuckets.isEmpty {
-                return cursorNotice ?? "Cursor returned no limits."
-            }
-            if !cursorAvailable {
-                return CursorUsageError.notSignedIn.errorDescription
-            }
-            return nil
         case .antigravity:
             if let antigravityErrorMessage { return antigravityErrorMessage }
             if isLoading { return nil }

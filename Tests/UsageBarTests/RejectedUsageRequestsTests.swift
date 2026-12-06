@@ -70,11 +70,7 @@ func makeClaudeModel(clock: SharedClock, defaults: UserDefaults, claudeCodeFile:
             case .claude:
                 return .claude(try await service.fetchUsage(ownDataDate: context.dataDate))
             case .claudeWhilePaused:
-                return .claude(try await service.fetchWhilePaused(
-                    ownDataDate: context.dataDate,
-                    quotaCheck: false,
-                    scopedModelName: nil
-                ))
+                return .claude(try await service.fetchWhilePaused(ownDataDate: context.dataDate))
             default:
                 throw URLError(.notConnectedToInternet)
             }

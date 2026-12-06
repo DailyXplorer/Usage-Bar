@@ -118,7 +118,7 @@ final class ClaudeUsageServiceTests: XCTestCase {
 
         let fetch = try await service(renewals: renewals).fetchUsage(ownDataDate: nil)
         let paused = try await service(renewals: renewals)
-            .fetchWhilePaused(ownDataDate: nil, quotaCheck: false, scopedModelName: nil)
+            .fetchWhilePaused(ownDataDate: nil)
 
         XCTAssertTrue(ClaudeStubProtocol.requests.isEmpty)
         let renewalCount = await renewals.value
@@ -249,9 +249,9 @@ final class ClaudeUsageServiceTests: XCTestCase {
     func testProfileIsFetchedWhilePausedAndAtMostOncePerDay() async throws {
         ClaudeStubProtocol.respond(json: #"{"organization":{"plan_display_name":"Ultra"}}"#)
 
-        let first = try await service().fetchWhilePaused(ownDataDate: nil, quotaCheck: false, scopedModelName: nil)
+        let first = try await service().fetchWhilePaused(ownDataDate: nil)
         let sameDay = try await service(now: now.addingTimeInterval(23 * 3600))
-            .fetchWhilePaused(ownDataDate: nil, quotaCheck: false, scopedModelName: nil)
+            .fetchWhilePaused(ownDataDate: nil)
 
         XCTAssertEqual(ClaudeStubProtocol.requests.map { $0.url?.path }, ["/api/oauth/profile"])
         XCTAssertNil(first.usage)
@@ -260,7 +260,7 @@ final class ClaudeUsageServiceTests: XCTestCase {
 
         ClaudeStubProtocol.respond(json: #"{"organization":{"plan_display_name":"Max"}}"#)
         let nextDay = try await service(now: now.addingTimeInterval(25 * 3600))
-            .fetchWhilePaused(ownDataDate: nil, quotaCheck: false, scopedModelName: nil)
+            .fetchWhilePaused(ownDataDate: nil)
 
         XCTAssertEqual(ClaudeStubProtocol.requests.count, 2)
         XCTAssertEqual(nextDay.plan, "Max")
@@ -269,7 +269,7 @@ final class ClaudeUsageServiceTests: XCTestCase {
     func testProfileFailureWhilePausedIsSilentAndShowsTheCredentialPlan() async throws {
         ClaudeStubProtocol.respond(status: 500, json: "{}")
 
-        let fetch = try await service().fetchWhilePaused(ownDataDate: nil, quotaCheck: false, scopedModelName: nil)
+        let fetch = try await service().fetchWhilePaused(ownDataDate: nil)
 
         XCTAssertNil(fetch.usage)
         XCTAssertEqual(fetch.plan, "Ultra")
@@ -277,7 +277,7 @@ final class ClaudeUsageServiceTests: XCTestCase {
 
     func testProfileIsNotRequestedWithAnExpiredToken() async throws {
         let fetch = try await service(expired: true)
-            .fetchWhilePaused(ownDataDate: nil, quotaCheck: false, scopedModelName: nil)
+            .fetchWhilePaused(ownDataDate: nil)
 
         XCTAssertTrue(ClaudeStubProtocol.requests.isEmpty)
         XCTAssertNil(fetch.usage)
@@ -386,40 +386,18 @@ final class ClaudeUsageServiceTests: XCTestCase {
         XCTAssertFalse(rejection.line.contains("req_1"))
     }
 
-    func testWhilePausedNothingIsSentWhenTheProfileIsKnownAndTheQuotaCheckIsOff() async throws {
+    func testWhilePausedNothingIsSentWhenTheProfileIsKnown() async throws {
         ClaudeProfilePlanCache(
             accountKey: ClaudeAccountKey.make("refresh"),
             planName: "Ultra",
             checkedAt: now.addingTimeInterval(-3600)
         ).save(to: defaults)
 
-        let fetch = try await service().fetchWhilePaused(ownDataDate: nil, quotaCheck: false, scopedModelName: nil)
+        let fetch = try await service().fetchWhilePaused(ownDataDate: nil)
 
         XCTAssertNil(fetch.usage)
         XCTAssertEqual(fetch.plan, "Ultra")
         XCTAssertTrue(ClaudeStubProtocol.requests.isEmpty)
-    }
-
-    func testQuotaCheckSendsClaudeCodesOneTokenRequestAndReadsHeaders() async throws {
-        var headers: [String: String] = [:]
-        for case let (key as String, value as String) in ClaudeFixtures.unifiedHeaders {
-            headers[key] = value
-        }
-        ClaudeStubProtocol.respond(status: 429, json: "{}", headers: headers)
-
-        let fetch = try await service().fetchWhilePaused(ownDataDate: nil, quotaCheck: true, scopedModelName: "Fable")
-
-        let request = try XCTUnwrap(ClaudeStubProtocol.requests.first)
-        XCTAssertEqual(request.url?.absoluteString, "https://api.anthropic.com/v1/messages")
-        XCTAssertEqual(request.httpMethod, "POST")
-        XCTAssertEqual(request.value(forHTTPHeaderField: "anthropic-version"), "2023-06-01")
-        XCTAssertEqual(request.value(forHTTPHeaderField: "x-app"), "cli")
-        let body = try XCTUnwrap(JSONSerialization.jsonObject(with: ClaudeStubProtocol.bodies.first ?? Data()) as? [String: Any])
-        XCTAssertEqual(body["model"] as? String, "claude-haiku-4-5-20251001")
-        XCTAssertEqual(body["max_tokens"] as? Int, 1)
-        XCTAssertEqual((body["messages"] as? [[String: String]])?.first?["content"], "quota")
-        XCTAssertEqual(fetch.source, .quotaCheck)
-        XCTAssertEqual(fetch.usage.map { ClaudeLimits.buckets(from: $0, now: now).map(\.usedPercent) }, [32, 6])
     }
 
     func testProviderSessionNeverUsesACache() {

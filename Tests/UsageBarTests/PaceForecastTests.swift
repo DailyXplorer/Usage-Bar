@@ -69,22 +69,6 @@ final class PaceForecastTests: XCTestCase {
         XCTAssertEqual(rows.map { PaceForecast.text(for: $0, at: now) }, ["Runs out in ~1d 4h at this pace"])
     }
 
-    func testCursorRowShowsTheForecastFromItsPeriod() throws {
-        let iso = ISO8601DateFormatter()
-        let sand = """
-        {"currentPeriodStart":"\(iso.string(from: now.addingTimeInterval(-2 * 86_400)))","nextResetTimestampUtc":"\(iso.string(from: now.addingTimeInterval(5 * 86_400)))","usagePercent":50,"isUnified":true}
-        """
-        let snapshot = CursorUsageSnapshot(
-            period: try JSONDecoder().decode(CursorUsageResponse.self, from: Data(#"{"enabled":true}"#.utf8)),
-            sand: try JSONDecoder().decode(CursorSandUsageStatus.self, from: Data(sand.utf8)),
-            planInfo: nil,
-            membershipType: nil
-        )
-        let rows = CursorLimits.layout(for: snapshot, now: now).buckets
-
-        XCTAssertEqual(rows.map { PaceForecast.text(for: $0, at: now) }, ["Runs out in ~2d 0h at this pace"])
-    }
-
     func testOpenCodeRowShowsTheForecast() throws {
         let payload = """
         {"usage":{"rolling":{"status":"ok","percent":60,"resetsAt":"\(ISO8601DateFormatter().string(from: now.addingTimeInterval(3 * hour)))"}}}
