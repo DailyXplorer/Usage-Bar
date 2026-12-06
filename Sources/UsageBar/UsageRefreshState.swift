@@ -1,13 +1,14 @@
 import Foundation
 
 enum UsageEndpoint: String, Codable, CaseIterable {
-    case codex, claude, claudeWhilePaused, cursor, opencode, commandcode
+    case codex, claude, claudeWhilePaused, cursor, antigravity, opencode, commandcode
 
     var provider: LimitBucket.Provider {
         switch self {
         case .codex: return .codex
         case .claude, .claudeWhilePaused: return .claude
         case .cursor: return .cursor
+        case .antigravity: return .antigravity
         case .opencode: return .opencode
         case .commandcode: return .commandcode
         }
@@ -21,7 +22,7 @@ enum UsageEndpoint: String, Codable, CaseIterable {
             return RefreshPolicy(interval: 15 * 60, manualGap: 60, refreshOnOpenAfter: 5 * 60)
         case .claudeWhilePaused:
             return RefreshPolicy(interval: 15 * 60, manualGap: nil, minimumGap: 15 * 60)
-        case .cursor, .opencode, .commandcode:
+        case .cursor, .antigravity, .opencode, .commandcode:
             return RefreshPolicy(interval: 5 * 60)
         }
     }
@@ -150,6 +151,7 @@ enum UsageFetchResult {
     case codex(UsageResponse)
     case claude(ClaudeFetch)
     case cursor(CursorUsageSnapshot)
+    case antigravity(AntigravityUsageOutput)
     case opencode(OpenCodeUsageResponse)
     case commandcode(CommandCodeUsageSnapshot)
 
@@ -176,6 +178,7 @@ struct UsageFetcher {
         let codex = UsageService()
         let claude = ClaudeUsageService()
         let cursor = CursorUsageService()
+        let antigravity = AntigravityUsageService()
         let opencode = OpenCodeUsageService()
         let commandcode = CommandCodeUsageService()
         return UsageFetcher { endpoint, context in
@@ -192,6 +195,8 @@ struct UsageFetcher {
                 ))
             case .cursor:
                 return .cursor(try await cursor.fetchUsage())
+            case .antigravity:
+                return .antigravity(try await antigravity.fetchUsage())
             case .opencode:
                 return .opencode(try await opencode.fetchUsage(holdingKey: context.heldKeyFingerprint).usage)
             case .commandcode:

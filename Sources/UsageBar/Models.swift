@@ -314,7 +314,7 @@ struct LimitBucket: Identifiable, Codable {
     }
 
     enum Provider: String, Codable, CaseIterable, Identifiable {
-        case codex, claude, cursor, opencode, commandcode
+        case codex, claude, cursor, antigravity, opencode, commandcode
 
         var id: String { rawValue }
 
@@ -323,6 +323,7 @@ struct LimitBucket: Identifiable, Codable {
             case .codex: return "Codex"
             case .claude: return "Claude"
             case .cursor: return "Cursor"
+            case .antigravity: return "Antigravity"
             case .opencode: return "OpenCode"
             case .commandcode: return "Command Code"
             }

@@ -40,6 +40,13 @@ final class UsageModel: ObservableObject {
     @Published private(set) var cursorAvailable = false
     @Published private(set) var cursorNotice: String?
 
+    @Published private(set) var antigravityBuckets: [LimitBucket] = [] {
+        didSet { scheduleResetRedraw() }
+    }
+    @Published private(set) var antigravityPlan: String?
+    @Published private(set) var antigravityErrorMessage: String?
+    @Published private(set) var antigravityAvailable = false
+
     @Published private(set) var opencodeBuckets: [LimitBucket] = [] {
         didSet { scheduleResetRedraw() }
     }
@@ -125,6 +132,9 @@ final class UsageModel: ObservableObject {
         cursorBuckets = snapshot.cursorBuckets
         cursorPlan = snapshot.cursorPlan
         cursorAvailable = !snapshot.cursorBuckets.isEmpty
+        antigravityBuckets = snapshot.antigravityBuckets
+        antigravityPlan = snapshot.antigravityPlan
+        antigravityAvailable = !snapshot.antigravityBuckets.isEmpty
         opencodeBuckets = snapshot.opencodeBuckets
         opencodePlan = snapshot.opencodePlan
         opencodeAvailable = !snapshot.opencodeBuckets.isEmpty
@@ -139,6 +149,7 @@ final class UsageModel: ObservableObject {
         errorMessage = refreshStates[.codex]?.lastError
         claudeErrorMessage = refreshStates[.claude]?.lastError
         cursorErrorMessage = refreshStates[.cursor]?.lastError
+        antigravityErrorMessage = refreshStates[.antigravity]?.lastError
         opencodeErrorMessage = refreshStates[.opencode]?.lastError
         commandcodeErrorMessage = refreshStates[.commandcode]?.lastError
         UsageSnapshotStore.save(snapshot, to: defaults)
@@ -155,6 +166,8 @@ final class UsageModel: ObservableObject {
                 claudePlan: claudePlan,
                 cursorBuckets: cursorBuckets,
                 cursorPlan: cursorPlan,
+                antigravityBuckets: antigravityBuckets,
+                antigravityPlan: antigravityPlan,
                 opencodeBuckets: opencodeBuckets,
                 opencodePlan: opencodePlan,
                 commandcodeBuckets: commandcodeBuckets,
@@ -223,6 +236,8 @@ final class UsageModel: ObservableObject {
         claudePlan: String? = nil,
         cursorBuckets: [LimitBucket] = [],
         cursorPlan: String? = nil,
+        antigravityBuckets: [LimitBucket] = [],
+        antigravityPlan: String? = nil,
         opencodeBuckets: [LimitBucket] = [],
         opencodePlan: String? = nil,
         commandcodeBuckets: [LimitBucket] = [],
@@ -232,6 +247,7 @@ final class UsageModel: ObservableObject {
         defaults: UserDefaults = .standard,
         errorMessage: String? = nil,
         cursorAvailable: Bool? = nil,
+        antigravityAvailable: Bool? = nil,
         opencodeAvailable: Bool? = nil,
         commandcodeAvailable: Bool? = nil,
         claudePausedUntil: Date? = nil,
@@ -256,6 +272,9 @@ final class UsageModel: ObservableObject {
         self.cursorBuckets = cursorBuckets
         self.cursorPlan = cursorPlan
         self.cursorAvailable = cursorAvailable ?? !cursorBuckets.isEmpty
+        self.antigravityBuckets = antigravityBuckets
+        self.antigravityPlan = antigravityPlan
+        self.antigravityAvailable = antigravityAvailable ?? !antigravityBuckets.isEmpty
         self.opencodeBuckets = opencodeBuckets
         self.opencodePlan = opencodePlan
         self.opencodeAvailable = opencodeAvailable ?? !opencodeBuckets.isEmpty
@@ -346,6 +365,26 @@ final class UsageModel: ObservableObject {
         return CursorLimits.menuBarAccessibilityText(for: bucket)
     }
 
+    var antigravityMenuBarBucket: LimitBucket? {
+        let candidates = displayed(.antigravity)
+        return candidates.first { $0.kind == .session }
+            ?? candidates.first { $0.kind == .weekly }
+            ?? candidates.first
+    }
+
+    var menuBarAntigravityText: String? {
+        antigravityMenuBarBucket.map { "\($0.remainingPercent)%" }
+    }
+
+    var menuBarAntigravityDisplay: String {
+        menuBarAntigravityText ?? placeholder(for: .antigravity)
+    }
+
+    var menuBarAntigravityAccessibilityText: String? {
+        guard let bucket = antigravityMenuBarBucket else { return nil }
+        return "Antigravity Gemini, \(bucket.remainingPercent) percent left"
+    }
+
     var opencodeRolling: LimitBucket? {
         displayed(.opencode).first { $0.kind == .rolling }
     }
@@ -420,6 +459,12 @@ final class UsageModel: ObservableObject {
                     logo: AppTheme.cursorLogo,
                     value: menuBarCursorDisplay
                 )
+            case .antigravity:
+                return MenuBarSegment(
+                    provider: .antigravity,
+                    logo: AppTheme.antigravityLogo,
+                    value: menuBarAntigravityDisplay
+                )
             case .opencode:
                 guard showsOpenCode else { return nil }
                 return MenuBarSegment(
@@ -452,6 +497,11 @@ final class UsageModel: ObservableObject {
             parts.append(cursor)
         } else if providers.menuBar.contains(.cursor) {
             parts.append("Cursor unavailable")
+        }
+        if providers.menuBar.contains(.antigravity), let antigravity = menuBarAntigravityAccessibilityText {
+            parts.append(antigravity)
+        } else if providers.menuBar.contains(.antigravity) {
+            parts.append("Antigravity unavailable")
         }
         if showsOpenCode, let opencode = menuBarOpenCodeAccessibilityText {
             parts.append(opencode)
@@ -698,6 +748,10 @@ final class UsageModel: ObservableObject {
                 applyCursor(snapshot)
                 cursorErrorMessage = nil
                 state.succeed(at: date, interval: interval)
+            case .antigravity(let response):
+                applyAntigravity(response)
+                antigravityErrorMessage = nil
+                state.succeed(at: date, interval: interval)
             case .opencode(let response):
                 applyOpenCode(response)
                 opencodeErrorMessage = nil
@@ -825,6 +879,7 @@ final class UsageModel: ObservableObject {
         case UsageError.throttled(let retryAfter),
              ClaudeUsageError.throttled(let retryAfter),
              CursorUsageError.throttled(let retryAfter),
+             AntigravityUsageError.throttled(let retryAfter),
              OpenCodeUsageError.throttled(let retryAfter),
              CommandCodeUsageError.throttled(let retryAfter):
             return .some(retryAfter)
@@ -907,6 +962,21 @@ final class UsageModel: ObservableObject {
                 cursorAvailable = true
                 cursorErrorMessage = error.localizedDescription
             }
+        case .antigravity:
+            if case AntigravityUsageError.notSignedIn = error {
+                antigravityAvailable = false
+                antigravityBuckets = []
+                antigravityPlan = nil
+                antigravityErrorMessage = nil
+            } else if case AntigravityUsageError.cliNotFound = error {
+                antigravityAvailable = false
+                antigravityBuckets = []
+                antigravityPlan = nil
+                antigravityErrorMessage = error.localizedDescription
+            } else {
+                antigravityAvailable = true
+                antigravityErrorMessage = error.localizedDescription
+            }
         case .opencode:
             if case OpenCodeUsageError.notSignedIn = error {
                 opencodeAvailable = false
@@ -952,6 +1022,7 @@ final class UsageModel: ObservableObject {
         case .codex: return buckets
         case .claude: return claudeBuckets
         case .cursor: return cursorBuckets
+        case .antigravity: return antigravityBuckets
         case .opencode: return opencodeBuckets
         case .commandcode: return commandcodeBuckets
         }
@@ -962,6 +1033,7 @@ final class UsageModel: ObservableObject {
         case .codex: return planType
         case .claude: return claudePlan
         case .cursor: return cursorPlan
+        case .antigravity: return antigravityPlan
         case .opencode: return opencodePlan
         case .commandcode: return commandcodePlan
         }
@@ -972,6 +1044,7 @@ final class UsageModel: ObservableObject {
         case .codex: return errorMessage
         case .claude: return claudeErrorMessage
         case .cursor: return cursorErrorMessage
+        case .antigravity: return antigravityErrorMessage
         case .opencode: return opencodeErrorMessage
         case .commandcode: return commandcodeErrorMessage
         }
@@ -1041,6 +1114,11 @@ final class UsageModel: ObservableObject {
         cursorNotice = layout.notice
     }
 
+    private func applyAntigravity(_ usage: AntigravityUsageOutput) {
+        antigravityAvailable = true
+        antigravityBuckets = AntigravityLimits.buckets(from: usage, now: now())
+    }
+
     private func applyOpenCode(_ usage: OpenCodeUsageResponse) {
         opencodeAvailable = true
         opencodeBuckets = OpenCodeLimits.buckets(from: usage, now: now())
@@ -1081,6 +1159,16 @@ final class UsageModel: ObservableObject {
             }
             if !cursorAvailable {
                 return CursorUsageError.notSignedIn.errorDescription
+            }
+            return nil
+        case .antigravity:
+            if let antigravityErrorMessage { return antigravityErrorMessage }
+            if isLoading { return nil }
+            if antigravityAvailable && antigravityBuckets.isEmpty {
+                return "Antigravity returned no Gemini limits."
+            }
+            if !antigravityAvailable {
+                return AntigravityUsageError.notSignedIn.errorDescription
             }
             return nil
         case .opencode:

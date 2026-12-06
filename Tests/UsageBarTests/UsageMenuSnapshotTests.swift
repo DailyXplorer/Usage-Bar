@@ -465,6 +465,30 @@ final class UsageMenuSnapshotTests: XCTestCase {
             claudePlan: "Ultra",
             cursorBuckets: try unifiedCursorBuckets(now: now),
             cursorPlan: "Ultra",
+            antigravityBuckets: [
+                LimitBucket(
+                    provider: .antigravity,
+                    kind: .session,
+                    scope: "gemini-5h",
+                    name: WindowLabels.currentSession,
+                    usedPercent: 14,
+                    resetAt: now.addingTimeInterval(3 * 3_600),
+                    resetAfterSeconds: 3 * 3_600,
+                    limitWindowSeconds: AntigravityLimits.sessionWindowSeconds,
+                    reached: false
+                ),
+                LimitBucket(
+                    provider: .antigravity,
+                    kind: .weekly,
+                    scope: "gemini-weekly",
+                    name: WindowLabels.weeklyLimit,
+                    usedPercent: 6,
+                    resetAt: now.addingTimeInterval(5 * 86_400),
+                    resetAfterSeconds: 5 * 86_400,
+                    limitWindowSeconds: AntigravityLimits.weeklyWindowSeconds,
+                    reached: false
+                ),
+            ],
             opencodeBuckets: try openCodeBuckets(now: now),
             opencodePlan: OpenCodeLimits.planName,
             commandcodeBuckets: CommandCodeLimits.buckets(from: commandCodeSnapshot(now: now), now: now),
