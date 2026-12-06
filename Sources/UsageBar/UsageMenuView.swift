@@ -47,7 +47,7 @@ struct UsageMenuView: View {
     private var header: some View {
         HStack(spacing: 10) {
             Text("Usage Bar")
-                .font(AppTheme.font(size: 15, weight: .semibold))
+                .font(AppTheme.headingFont(size: 15, weight: .semibold))
                 .textSelection(.disabled)
 
             Spacer()
@@ -246,7 +246,7 @@ private struct ValueRow: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(bucket.displayName)
-                .font(AppTheme.font(size: 12, weight: .semibold))
+                .font(AppTheme.headingFont(size: 12, weight: .semibold))
                 .lineLimit(1)
 
             Spacer(minLength: 8)
@@ -287,7 +287,7 @@ private struct LimitCard: View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(bucket.displayName)
-                    .font(AppTheme.font(size: 12, weight: .semibold))
+                    .font(AppTheme.headingFont(size: 12, weight: .semibold))
                     .lineLimit(1)
 
                 Spacer(minLength: 8)
@@ -410,7 +410,7 @@ private struct LoadingView: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 Text("Loading limits…")
-                    .font(AppTheme.font(size: 13, weight: .medium))
+                    .font(AppTheme.headingFont(size: 13, weight: .semibold))
                 Text("Connecting to your enabled plans")
                     .font(AppTheme.font(size: 11))
                     .appSecondaryLabelStyle()
@@ -428,7 +428,7 @@ private struct ErrorView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Label("Couldn’t load limits", systemImage: "exclamationmark.triangle.fill")
-                .font(AppTheme.font(size: 13, weight: .semibold))
+                .font(AppTheme.headingFont(size: 13, weight: .semibold))
                 .foregroundStyle(.orange)
 
             Text(message)

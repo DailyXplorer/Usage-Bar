@@ -4,22 +4,22 @@ import XCTest
 @testable import UsageBar
 
 final class SettingsSectionHeaderTests: XCTestCase {
-    func testLabelFontIsDMSansMediumAtElevenPoints() throws {
+    func testLabelFontIsLibreFranklinSemibold() throws {
         AppTheme.loadFont()
         let font = try XCTUnwrap(
-            AppTheme.nsFont(
+            AppTheme.headingNSFont(
                 size: SettingsSectionHeader.fontSize,
                 weight: SettingsSectionHeader.fontWeight
             )
         )
         let regular = try XCTUnwrap(
-            AppTheme.nsFont(size: SettingsSectionHeader.fontSize, weight: .regular)
+            AppTheme.headingNSFont(size: SettingsSectionHeader.fontSize, weight: .regular)
         )
 
-        XCTAssertEqual(SettingsSectionHeader.fontSize, 11)
-        XCTAssertEqual(SettingsSectionHeader.fontWeight, Font.Weight.medium)
-        XCTAssertEqual(font.familyName, "DM Sans")
-        XCTAssertEqual(font.pointSize, 11)
+        XCTAssertEqual(SettingsSectionHeader.fontSize, 11.5)
+        XCTAssertEqual(SettingsSectionHeader.fontWeight, Font.Weight.semibold)
+        XCTAssertEqual(font.familyName, "Libre Franklin")
+        XCTAssertEqual(font.pointSize, 11.5)
         XCTAssertNotEqual(font.fontName, regular.fontName)
     }
 
@@ -31,6 +31,7 @@ final class SettingsSectionHeaderTests: XCTestCase {
         let expected = try pngData(
             for: Text(title)
                 .font(SettingsSectionHeader.labelFont)
+                .tracking(0.15)
                 .appSecondaryLabelStyle()
                 .textCase(nil)
                 .frame(maxWidth: .infinity, alignment: .leading)

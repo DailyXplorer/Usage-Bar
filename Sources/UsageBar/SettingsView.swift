@@ -1,10 +1,15 @@
 import SwiftUI
 
 struct SettingsView: View {
+    static let windowWidth: CGFloat = 456
+    private static let toggleColumnWidth: CGFloat = 62
+
     @EnvironmentObject private var model: UsageModel
     @EnvironmentObject private var updater: AppUpdater
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
     @StateObject private var launchAtLogin: LaunchAtLoginModel
 
     init(launchAtLogin: LaunchAtLoginModel? = nil) {
@@ -15,52 +20,81 @@ struct SettingsView: View {
         Form {
             Section {
                 ForEach(LimitBucket.Provider.allCases) { provider in
-                    LabeledContent {
-                        HStack(spacing: 14) {
-                            Toggle("Popover", isOn: popoverVisibility(for: provider))
+                    HStack(spacing: 10) {
+                        SettingsProviderIcon(provider: provider)
+
+                        Text(provider.title)
+                            .font(AppTheme.font(size: 13, weight: .medium))
+
+                        Spacer(minLength: 8)
+
+                        HStack(spacing: 6) {
+                            Toggle("", isOn: popoverVisibility(for: provider))
+                                .labelsHidden()
                                 .disabled(!model.canHideFromPopover(provider))
                                 .accessibilityLabel("Show \(provider.title) in the popover")
                                 .accessibilityHint(popoverHint(for: provider))
-                            Toggle("Menu bar", isOn: menuBarVisibility(for: provider))
+                                .frame(width: Self.toggleColumnWidth, alignment: .center)
+
+                            Toggle("", isOn: menuBarVisibility(for: provider))
+                                .labelsHidden()
                                 .disabled(!model.canHideFromMenuBar(provider))
                                 .accessibilityLabel("Show \(provider.title) in the menu bar")
                                 .accessibilityHint(menuBarHint(for: provider))
+                                .frame(width: Self.toggleColumnWidth, alignment: .center)
                         }
                         .toggleStyle(.switch)
                         .controlSize(.small)
-                        .font(AppTheme.font(size: 11))
-                    } label: {
-                        Label {
-                            Text(provider.title)
-                                .font(AppTheme.font(size: 13, weight: .medium))
-                        } icon: {
-                            SettingsProviderIcon(provider: provider)
-                        }
                     }
+                    .padding(.vertical, 1)
                 }
             } header: {
-                SettingsSectionHeader(title: "Tracked plans")
+                HStack(alignment: .firstTextBaseline, spacing: 0) {
+                    SettingsSectionHeader(title: "Tracked plans")
+
+                    HStack(spacing: 6) {
+                        Text("Popover")
+                            .frame(width: Self.toggleColumnWidth, alignment: .center)
+                        Text("Menu bar")
+                            .frame(width: Self.toggleColumnWidth, alignment: .center)
+                    }
+                    .font(AppTheme.font(size: 10.5, weight: .medium))
+                    .appSecondaryLabelStyle()
+                    .padding(.trailing, 3)
+                }
             } footer: {
-                Text("The popover shows and refreshes each plan turned on for it. The menu bar shows the plans you pick there.")
+                Text("Enabled popover plans refresh in the background. Choose which ones also appear in the menu bar.")
+                    .font(AppTheme.font(size: 11))
+                    .appSecondaryLabelStyle()
             }
 
             NotificationSettingsSection()
 
             Section {
-                Toggle(isOn: launchAtLoginBinding) {
-                    Label {
-                        Text("Launch at login")
-                            .font(AppTheme.font(size: 13, weight: .medium))
-                    } icon: {
-                        SettingsSymbolIcon(systemName: "power")
-                    }
+                HStack(spacing: 10) {
+                    SettingsSymbolIcon(systemName: "power")
+
+                    Text("Launch at login")
+                        .font(AppTheme.font(size: 13, weight: .medium))
+
+                    Spacer(minLength: 8)
+
+                    Toggle("", isOn: launchAtLoginBinding)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+                        .accessibilityLabel("Launch at login")
+                        .accessibilityHint(launchAtLogin.accessibilityHint)
                 }
-                .toggleStyle(.switch)
-                .accessibilityHint(launchAtLogin.accessibilityHint)
+                .padding(.vertical, 1)
 
                 if launchAtLogin.status == .requiresApproval {
-                    AppBorderedButton(title: "Open Login Items…") {
-                        launchAtLogin.openLoginItemsSettings()
+                    HStack(spacing: 10) {
+                        Spacer()
+
+                        AppBorderedButton(title: "Open Login Items…") {
+                            launchAtLogin.openLoginItemsSettings()
+                        }
                     }
                 }
             } header: {
@@ -68,25 +102,25 @@ struct SettingsView: View {
             } footer: {
                 if let footer = launchAtLogin.footer {
                     Text(footer)
+                        .font(AppTheme.font(size: 11))
+                        .appSecondaryLabelStyle()
                 }
             }
 
             Section {
                 HStack(alignment: .center, spacing: 10) {
-                    Label {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Version \(updater.currentVersion)")
-                                .font(AppTheme.font(size: 13, weight: .medium))
-                                .monospacedDigit()
-                            if let statusLine = updater.statusLine {
-                                Text(statusLine)
-                                    .font(AppTheme.font(size: 11))
-                                    .foregroundStyle(statusColor)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
+                    SettingsSymbolIcon(systemName: "arrow.triangle.2.circlepath")
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Version \(updater.currentVersion)")
+                            .font(AppTheme.font(size: 13, weight: .medium))
+                            .monospacedDigit()
+                        if let statusLine = updater.statusLine {
+                            Text(statusLine)
+                                .font(AppTheme.font(size: 11))
+                                .foregroundStyle(statusColor)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
-                    } icon: {
-                        SettingsSymbolIcon(systemName: "arrow.clockwise")
                     }
 
                     Spacer(minLength: 8)
@@ -96,43 +130,71 @@ struct SettingsView: View {
                     }
                     .disabled(updater.isBusy)
                 }
+                .padding(.vertical, 1)
 
                 if let notes = updater.availableRelease?.displayNotes {
                     Text(notes)
                         .font(AppTheme.font(size: 11))
-                        .foregroundStyle(.secondary)
+                        .appSecondaryLabelStyle()
                         .textSelection(.enabled)
                         .lineLimit(8)
                         .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(10)
+                        .background(
+                            AppTheme.cardFill(
+                                colorScheme: colorScheme,
+                                contrast: colorSchemeContrast
+                            ),
+                            in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        )
                 }
 
-                Toggle(isOn: $updater.automaticallyChecks) {
+                HStack(spacing: 10) {
+                    SettingsSymbolIcon(systemName: "clock")
+
                     Text("Check automatically")
                         .font(AppTheme.font(size: 13, weight: .medium))
-                }
-                .toggleStyle(.switch)
 
-                Toggle(isOn: $updater.automaticallyInstalls) {
+                    Spacer(minLength: 8)
+
+                    Toggle("", isOn: $updater.automaticallyChecks)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+                        .accessibilityLabel("Check automatically")
+                }
+                .padding(.vertical, 1)
+
+                HStack(spacing: 10) {
+                    SettingsSymbolIcon(systemName: "arrow.down.circle")
+
                     Text("Install automatically")
                         .font(AppTheme.font(size: 13, weight: .medium))
+
+                    Spacer(minLength: 8)
+
+                    Toggle("", isOn: $updater.automaticallyInstalls)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+                        .accessibilityLabel("Install automatically")
                 }
-                .toggleStyle(.switch)
+                .padding(.vertical, 1)
             } header: {
                 SettingsSectionHeader(title: "Updates")
             }
 
             Section {
                 HStack(alignment: .center, spacing: 10) {
-                    Label {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("GitHub")
-                                .font(AppTheme.font(size: 13, weight: .medium))
-                            Text("\(AppDistribution.githubOwner)/\(AppDistribution.githubRepo)")
-                                .font(AppTheme.font(size: 11))
-                                .foregroundStyle(.secondary)
-                        }
-                    } icon: {
-                        SettingsSymbolIcon(systemName: "link")
+                    SettingsSymbolIcon(systemName: "link")
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("GitHub")
+                            .font(AppTheme.font(size: 13, weight: .medium))
+                        Text("\(AppDistribution.githubOwner)/\(AppDistribution.githubRepo)")
+                            .font(AppTheme.font(size: 11))
+                            .appSecondaryLabelStyle()
                     }
 
                     Spacer(minLength: 8)
@@ -142,12 +204,13 @@ struct SettingsView: View {
                     }
                     .accessibilityLabel("Open GitHub repository")
                 }
+                .padding(.vertical, 1)
             } header: {
                 SettingsSectionHeader(title: "About")
             }
         }
         .formStyle(.grouped)
-        .frame(width: 448)
+        .frame(width: Self.windowWidth)
         .environment(\.font, AppTheme.font(size: 13))
         .background(SettingsWindowSpacePin())
         .onAppear {
@@ -205,34 +268,58 @@ struct SettingsView: View {
     }
 }
 
+private struct SettingsIconTile<Content: View>: View {
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
+
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .fill(
+                    AppTheme.inkOverlay(
+                        colorScheme: colorScheme,
+                        contrast: colorSchemeContrast,
+                        standardOpacity: 0.055
+                    )
+                )
+            content()
+        }
+        .frame(width: 24, height: 24)
+    }
+}
+
 private struct SettingsProviderIcon: View {
     let provider: LimitBucket.Provider
 
     var body: some View {
-        Group {
+        SettingsIconTile {
             if let image = AppTheme.logo(for: provider) {
                 Image(nsImage: image)
                     .resizable()
                     .renderingMode(.template)
                     .interpolation(.high)
-                    .frame(width: 16, height: 16)
+                    .frame(width: 14, height: 14)
+                    .foregroundStyle(.primary.opacity(0.85))
             } else {
                 Image(systemName: "circle.fill")
-                    .font(.system(size: 11))
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
             }
         }
-        .frame(width: 22, height: 22)
-        .foregroundStyle(.secondary)
     }
 }
 
-private struct SettingsSymbolIcon: View {
+struct SettingsSymbolIcon: View {
     let systemName: String
+    var tint: Color? = nil
 
     var body: some View {
-        Image(systemName: systemName)
-            .font(.system(size: 14, weight: .medium))
-            .frame(width: 22, height: 22)
-            .foregroundStyle(.secondary)
+        SettingsIconTile {
+            Image(systemName: systemName)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(tint ?? .secondary)
+        }
     }
 }
