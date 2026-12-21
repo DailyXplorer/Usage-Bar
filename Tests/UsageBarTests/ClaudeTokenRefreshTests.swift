@@ -112,12 +112,28 @@ final class ClaudeTokenRefreshTests: XCTestCase {
         let command = try XCTUnwrap(ClaudeKeychainCommand.save(payload, account: "user", service: "Claude Code-credentials"))
 
         XCTAssertEqual(command.arguments, ["-i"])
-        XCTAssertTrue(command.input.contains(String(repeating: "a", count: 3900)))
-        XCTAssertLessThanOrEqual(command.input.utf8.count, ClaudeKeychainCommand.lineLimit)
+        let input = try XCTUnwrap(command.input)
+        XCTAssertTrue(input.contains(String(repeating: "a", count: 3900)))
+        XCTAssertLessThanOrEqual(input.utf8.count, ClaudeKeychainCommand.lineLimit)
     }
 
-    func testKeychainSaveRefusesPayloadsThatWouldNotFitOnOneLine() {
+    func testKeychainSavePassesPayloadsThatDoNotFitOnOneLineAsAnArgument() {
         let payload = Data(repeating: 0x61, count: ClaudeKeychainCommand.lineLimit)
+
+        XCTAssertEqual(
+            ClaudeKeychainCommand.save(payload, account: "a'b", service: "Claude Code-credentials"),
+            ClaudeKeychainCommand(
+                arguments: [
+                    "add-generic-password", "-U", "-a", "a'b", "-s", "Claude Code-credentials",
+                    "-w", String(repeating: "a", count: ClaudeKeychainCommand.lineLimit),
+                ],
+                input: nil
+            )
+        )
+    }
+
+    func testKeychainSaveRefusesPayloadsBeyondTheArgumentLimit() {
+        let payload = Data(repeating: 0x61, count: ClaudeKeychainCommand.argumentLimit + 1)
 
         XCTAssertNil(ClaudeKeychainCommand.save(payload, account: "user", service: "Claude Code-credentials"))
     }

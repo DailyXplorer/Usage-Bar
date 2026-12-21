@@ -88,6 +88,16 @@ just before writing and a newer token written by Claude Code wins; every unknown
 field (for example `mcpOAuth`) is preserved; rotated tokens are never lost when
 a verification read fails; a 401 triggers one renewal and one retry.
 
+The keychain entry is written through `/usr/bin/security` only. A write through
+the Security framework puts the entry in Usage Bar's own access partition, and
+macOS then asks the user to authorize every later read by Claude Code. The
+credential goes to `security -i` on stdin while it fits its 4096-byte line.
+Claude Code keeps MCP server sign-ins in the same entry, so it can outgrow that
+line; it is then passed as an argument, as Claude Code does. Processes of the
+same user can see that argument while the command runs; they can already read
+the entry through `security`. An entry too long for an argument (512 KB) is
+refused before the renewal, so a rotated token is never left unsaved.
+
 ### D22 Claude 403 on the usage endpoint
 
 A 403 is classified the way Claude Code classifies it. When the body carries an

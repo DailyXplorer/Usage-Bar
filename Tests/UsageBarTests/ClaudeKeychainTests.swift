@@ -37,7 +37,7 @@ final class ClaudeKeychainTests: XCTestCase {
         await assertKeychainUnavailable(broken, "launch failure")
     }
 
-    func testWriteKeepsTheCredentialOffTheCommandLine() async throws {
+    func testWriteKeepsACredentialThatFitsOnStdinOffTheCommandLine() async throws {
         let recorder = SecurityRecorder(attributes: attributes)
         let keychain = ClaudeKeychain(run: recorder.run)
         let payload = #"{"claudeAiOauth":{"accessToken":"synthetic-access"}}"#
@@ -50,10 +50,10 @@ final class ClaudeKeychainTests: XCTestCase {
         XCTAssertFalse(calls.contains { $0.arguments.joined().contains("synthetic-access") })
     }
 
-    func testWriteRefusesPayloadsTooLongForStdin() async {
+    func testWriteRefusesPayloadsBeyondTheArgumentLimit() async {
         let recorder = SecurityRecorder(attributes: attributes)
         let keychain = ClaudeKeychain(run: recorder.run)
-        let payload = Data(repeating: 0x61, count: ClaudeKeychainCommand.lineLimit)
+        let payload = Data(repeating: 0x61, count: ClaudeKeychainCommand.argumentLimit + 1)
 
         do {
             try await keychain.write(payload)
@@ -63,6 +63,32 @@ final class ClaudeKeychainTests: XCTestCase {
             XCTFail("Unexpected error \(error)")
         }
         XCTAssertFalse(recorder.calls.contains { $0.arguments.contains("add-generic-password") || $0.arguments == ["-i"] })
+    }
+
+    func testExpiredSignInIsRenewedWhenTheItemOutgrowsStdin() async throws {
+        let servers = String(repeating: "m", count: 14_000)
+        let security = SecurityItem(
+            attributes: attributes,
+            password: #"{"claudeAiOauth":{"accessToken":"access-1","refreshToken":"refresh-1","expiresAt":0},"mcpOAuth":"\#(servers)"}"#
+        )
+        let store = ClaudeCredentialStore(
+            storage: SystemClaudeCredentialStorage(keychain: ClaudeKeychain(run: security.run)),
+            exchange: { request in
+                let grant = #"{"access_token":"access-2","refresh_token":"refresh-2","expires_in":28800}"#
+                let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+                return (Data(grant.utf8), response)
+            },
+            lock: ClaudeRefreshLock(urls: [FileManager.default.temporaryDirectory.appendingPathComponent("lock-\(UUID().uuidString)")])
+        )
+
+        let credentials = try await store.usableCredentials()
+
+        XCTAssertEqual(credentials.accessToken, "access-2")
+        let saved = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(security.password.utf8)) as? [String: Any])
+        let oauth = try XCTUnwrap(saved["claudeAiOauth"] as? [String: Any])
+        XCTAssertEqual(oauth["accessToken"] as? String, "access-2")
+        XCTAssertEqual(oauth["refreshToken"] as? String, "refresh-2")
+        XCTAssertEqual(saved["mcpOAuth"] as? String, servers)
     }
 
     func testWriteFailsWhenSecurityFails() async {
@@ -185,5 +211,40 @@ private final class SecurityRecorder: @unchecked Sendable {
 
     private func record(_ call: Call) {
         lock.withLock { recorded.append(call) }
+    }
+}
+
+private final class SecurityItem: @unchecked Sendable {
+    private let lock = NSLock()
+    private let attributes: Data
+    private var stored: String
+
+    init(attributes: Data, password: String) {
+        self.attributes = attributes
+        stored = password
+    }
+
+    var password: String {
+        lock.withLock { stored }
+    }
+
+    var run: ClaudeKeychain.Runner {
+        { [self] arguments, _ in
+            switch (arguments.first, arguments.dropLast().last) {
+            case ("find-generic-password", "-s"):
+                return Subprocess.Output(status: 0, stdout: attributes, timedOut: false)
+            case ("find-generic-password", _):
+                return Subprocess.Output(status: 0, stdout: Data(password.utf8), timedOut: false)
+            case ("add-generic-password", "-w"):
+                save(arguments[arguments.count - 1])
+                return Subprocess.Output(status: 0, stdout: Data(), timedOut: false)
+            default:
+                return Subprocess.Output(status: 1, stdout: Data(), timedOut: false)
+            }
+        }
+    }
+
+    private func save(_ password: String) {
+        lock.withLock { stored = password }
     }
 }

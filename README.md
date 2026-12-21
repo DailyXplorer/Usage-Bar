@@ -328,6 +328,9 @@ open. Missing reset times are omitted until a response supplies a reliable date.
   through the same path to read it and to save a renewed token: no
   authorization prompt, including after a rebuild
   (the app is ad-hoc signed, so its signature changes every time).
+  A renewed token is sent on standard input. An entry over about 4 KB, which
+  happens when Claude Code also stores several MCP server sign-ins in it, is
+  passed as a command argument instead, as Claude Code does.
 - The Claude token is renewed by Usage Bar when it expires, the same way Claude
   Code renews it, so Claude Code keeps working with the new token. If the
   renewal is refused, the section shows "Claude Code sign-in expired" until
