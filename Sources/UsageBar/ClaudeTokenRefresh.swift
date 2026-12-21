@@ -97,23 +97,33 @@ final class ClaudeTokenRedirectGuard: NSObject, URLSessionTaskDelegate {
 
 struct ClaudeKeychainCommand: Equatable {
     static let lineLimit = 4032
+    static let argumentLimit = 512 * 1024
 
     let arguments: [String]
-    let input: String
+    let input: String?
 
     static func save(_ data: Data, account: String, service: String) -> ClaudeKeychainCommand? {
+        let flag: String
         let password: String
         if data.allSatisfy({ (0x20...0x7e).contains($0) }) {
-            password = "-w " + quoted(String(decoding: data, as: UTF8.self))
+            flag = "-w"
+            password = String(decoding: data, as: UTF8.self)
         } else {
-            password = "-X " + quoted(data.map { String(format: "%02x", $0) }.joined())
+            flag = "-X"
+            password = data.map { String(format: "%02x", $0) }.joined()
         }
-        let line = "add-generic-password -U -a \(quoted(account)) -s \(quoted(service)) \(password)"
-        guard !line.unicodeScalars.contains(where: { $0.value < 0x20 || $0.value == 0x7f }),
-              line.utf8.count < lineLimit else {
+        let line = "add-generic-password -U -a \(quoted(account)) -s \(quoted(service)) \(flag) \(quoted(password))"
+        guard !line.unicodeScalars.contains(where: { $0.value < 0x20 || $0.value == 0x7f }) else {
             return nil
         }
-        return ClaudeKeychainCommand(arguments: ["-i"], input: line + "\n")
+        if line.utf8.count < lineLimit {
+            return ClaudeKeychainCommand(arguments: ["-i"], input: line + "\n")
+        }
+        guard password.utf8.count <= argumentLimit else { return nil }
+        return ClaudeKeychainCommand(
+            arguments: ["add-generic-password", "-U", "-a", account, "-s", service, flag, password],
+            input: nil
+        )
     }
 
     static func account(fromAttributes attributes: String) -> String? {
@@ -172,7 +182,7 @@ struct ClaudeKeychain: Sendable {
         }
         let output: Subprocess.Output
         do {
-            output = try await run(command.arguments, Data(command.input.utf8))
+            output = try await run(command.arguments, command.input.map { Data($0.utf8) })
         } catch {
             throw ClaudeUsageError.credentialsNotSaved
         }
